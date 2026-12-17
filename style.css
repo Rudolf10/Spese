@@ -233,3 +233,32 @@ input:focus-visible, select:focus-visible { outline:none; }
 @keyframes draw { to { stroke-dashoffset:0; } }
 @keyframes pop { from { opacity:0; transform:translate(-50%, -8px) scale(.96); } }
 @media (prefers-reduced-motion: reduce) { .toast.pop, .toast .ok { animation:none; stroke-dashoffset:0; } }
+
+/* ---------- add view, iOS style: controls grouped at the bottom, within thumb reach ---------- */
+#view-add.active { display:flex; flex-direction:column; padding-bottom:42px;
+  min-height:calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 126px);
+  min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 126px); }
+.add-bottom { margin-top:auto; padding-top:24px; }
+#view-add .amount { margin:0 0 22px; }
+#view-add .err { margin:-14px 0 12px; }
+#view-add .group { margin-top:0; border-radius:16px; box-shadow:none; }
+#view-add .catsel, #view-add .meta { min-height:52px; padding:0 14px; gap:12px; }
+#view-add .catsel { font-size:17px; }
+#view-add .meta { border-top:0; position:relative; }
+#view-add .meta::before, #view-add .catlist::before { content:""; position:absolute; left:56px; right:0; top:0; border-top:.5px solid var(--line); }
+#view-add .catlist { border-top:0; position:relative; }
+#view-add .meta input { min-height:52px; }
+#view-add .group .ico { width:30px; height:30px; padding:6px; border-radius:8px; background:#8e8e93; stroke:#fff; stroke-width:2; transition:background .2s; }
+#view-add .catsel.set .ico { display:block; }
+#view-add .cs-l { gap:12px; }
+#cat-dot { display:none !important; }
+#view-add .catsel > svg:last-child { width:16px; height:16px; stroke:var(--mute); opacity:.7; }
+/* date: one segmented control instead of three pills */
+#view-add .when { margin-top:12px; gap:0; padding:3px; border-radius:999px; background:var(--soft); }
+#view-add .when button, #view-add .when .pick { min-height:38px; background:transparent; box-shadow:none; color:var(--ink); opacity:.6; font-size:15px; }
+#view-add .when .on { opacity:1; font-weight:600; background:var(--card); box-shadow:0 1px 3px rgba(0,0,0,.12), 0 0 0 .5px rgba(0,0,0,.04); }
+@media (prefers-color-scheme: dark) { #view-add .when .on { background:#3a3a3c; } #view-add .group .ico { background:#48484a; } }
+#save { font-size:17px; letter-spacing:-.01em; }
+#view-add .seg { width:100%; max-width:300px; align-self:center; flex:none; }
+.add-title { text-align:center; color:var(--mute); font-size:13px; font-weight:600; letter-spacing:.02em; text-transform:uppercase; margin:0 0 2px; }
+.amount-show:has(.empty) .cur { color:var(--ink); opacity:.13; }

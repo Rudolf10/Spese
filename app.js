@@ -82,6 +82,7 @@
     curType = type;
     $$('#view-add .seg button').forEach((b) => b.classList.toggle('on', b.dataset.type === type));
     document.body.classList.toggle('income', type === 'Entrata');
+    $('#add-title').textContent = editingId ? 'Modifica movimento' : (type === 'Entrata' ? 'Nuova entrata' : 'Nuova uscita');
     if (curCat && C.typeOf(state.categories, curCat) !== type) curCat = null;
     renderChips(); validateForm();
   }
@@ -102,8 +103,8 @@
     $('#chips').insertAdjacentHTML('beforeend', `<div class="newcat"><input id="newcat" maxlength="30" placeholder="+ Nuova categoria ${curType === 'Entrata' ? 'di entrata' : 'di uscita'}" autocomplete="off" aria-label="Nuova categoria">
       <button type="button" id="newcat-add">Aggiungi</button></div>`);
     $('#cat-label').textContent = curCat || 'Categoria';
-    const dot = $('#cat-dot'); dot.hidden = !curCat;
-    if (curCat) dot.style.background = C.catColor(state.categories, curCat);
+    // Settings-style icon tile: takes the category colour once one is chosen
+    $('#cat-toggle .ico').style.background = curCat ? C.catColor(state.categories, curCat) : '';
     $('#cat-toggle').classList.toggle('set', !!curCat);
   }
   // New category straight from the dropdown: created with the current type and selected.

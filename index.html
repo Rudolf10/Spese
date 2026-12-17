@@ -23,6 +23,8 @@
       <button type="button" data-type="Uscita" class="on">Uscita</button>
       <button type="button" data-type="Entrata">Entrata</button>
     </div>
+    <div class="add-bottom">
+    <p id="add-title" class="add-title">Nuova uscita</p>
     <label class="amount">
       <span class="amount-show" aria-hidden="true"><span class="cur">€</span><span id="amount-view" class="empty">0,00</span></span><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo in euro">
     </label>
@@ -38,6 +40,7 @@
       <button type="button" data-d="0">Oggi</button>
       <button type="button" data-d="-1">Ieri</button>
       <label class="pick"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg><span id="date-label">Altra data</span><input id="date" type="date" aria-label="Scegli una data"></label>
+    </div>
     </div>
     <input id="ts" type="hidden">
     <button type="button" id="save" class="primary" disabled>Salva</button>
