@@ -191,7 +191,8 @@
   function txRow(t, withDate) {
     const inc = C.typeOf(state.categories, t.cat) === 'Entrata';
     const when = withDate ? `${t.ts.slice(8, 10)}/${t.ts.slice(5, 7)}/${t.ts.slice(2, 4)}` : t.ts.slice(11);
-    return `<li data-id="${esc(t.id)}"><div class="sw"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${when}</small></div>
+    const planned = t.ts > C.toLocalTs(new Date()) ? ' · programmata' : '';
+    return `<li data-id="${esc(t.id)}"><div class="sw"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${when}${planned}</small></div>
       <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></div></li>`;
   }
   function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderWhen(); renderChips(); validateForm(); }
@@ -502,7 +503,7 @@
     const added = C.applyRecurring(state, now); // due today -> registered right away
     if (!persist()) return;
     const r = editing ? state.recurring[recEditing] : state.recurring[state.recurring.length - 1];
-    toast(editing ? 'Ricorrente aggiornata' : added.length ? 'Ricorrente aggiunta e registrata oggi' : `Ricorrente aggiunta: dal ${C.monthLabel(r.from)}`);
+    toast(editing ? 'Ricorrente aggiornata' : added.length ? 'Ricorrente aggiunta e inserita in questo mese' : `Ricorrente aggiunta: dal ${C.monthLabel(r.from)}`);
     recFormReset(); renderMore();
   });
   $('#rec-list').addEventListener('click', (e) => {

@@ -94,14 +94,16 @@ test('recurring: apply order and catch-up', () => {
     recurring: [{ id: 'r1', cat: 'Cointestato', cents: 65000, day: 31, from: '2026-01', note: 'Affitto' },
                 { id: 'r2', cat: 'Stipendio', cents: 340000, day: 27, from: '2026-03', note: '' }] };
   const added = C.applyRecurring(st, '2026-03-30T08:00');
-  assert.deepEqual(added.map((t) => t.id), ['rec-r1-2026-01', 'rec-r1-2026-02', 'rec-r2-2026-03']);
+  // March 31st is still ahead on the 30th, but the whole current month is registered
+  assert.deepEqual(added.map((t) => t.id), ['rec-r1-2026-01', 'rec-r1-2026-02', 'rec-r1-2026-03', 'rec-r2-2026-03']);
   assert.equal(added[1].ts, '2026-02-28T09:00');
-  assert.deepEqual(st.recurring.map((r) => r.from), ['2026-03', '2026-04']);
+  assert.equal(added[2].ts, '2026-03-31T09:00');
+  assert.deepEqual(st.recurring.map((r) => r.from), ['2026-04', '2026-04']);
   assert.equal(C.applyRecurring(st, '2026-03-30T08:00').length, 0, 'idempotent');
   const more = C.applyRecurring(st, '2026-04-01T08:00');
-  assert.deepEqual(more.map((t) => t.ts), ['2026-03-31T09:00']);
+  assert.deepEqual(more.map((t) => t.ts), ['2026-04-30T09:00', '2026-04-27T09:00']);
   // a deleted occurrence is not re-added
-  st.transactions = st.transactions.filter((t) => t.id !== 'rec-r1-2026-03');
+  st.transactions = st.transactions.filter((t) => t.id !== 'rec-r1-2026-04');
   assert.equal(C.applyRecurring(st, '2026-04-02T08:00').length, 0);
 });
 

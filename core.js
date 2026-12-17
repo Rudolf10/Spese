@@ -122,20 +122,20 @@
     return Math.min(day, daysInMonth(key)) >= +nowTs.slice(8, 10) ? key : shiftMonth(key, 1);
   }
   /**
-   * Adds every occurrence that is due up to nowTs (inclusive, by day) and advances each item's
+   * Adds every occurrence of every month up to the current one (future days of this month included,
+   * so the month shows what is coming) and advances each item's
    * `from` month. Mutates state, returns the added transactions. Ids are deterministic
    * (rec-<id>-<YYYY-MM>), so running it twice never duplicates.
    */
   function applyRecurring(state, nowTs) {
     const added = [];
     const ids = new Set(state.transactions.map((t) => t.id));
-    const cur = monthKey(nowTs), today = nowTs.slice(0, 10);
+    const cur = monthKey(nowTs);
     for (const r of state.recurring || []) {
       if (r.paused) continue;
       let k = r.from, guard = 0;
       while (k <= cur && (!r.until || k <= r.until) && guard++ < 240) {
-        const ts = recurringTs(r, k);
-        if (ts.slice(0, 10) > today) break;
+        const ts = recurringTs(r, k); // whole current month included, even if the day is still ahead
         const id = `rec-${r.id}-${k}`;
         if (!ids.has(id)) {
           const t = { id, ts, cat: r.cat, note: r.note || '', cents: r.cents };
