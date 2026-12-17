@@ -24,17 +24,19 @@
       <button type="button" data-type="Entrata">Entrata</button>
     </div>
     <div class="add-bottom">
-    <p id="add-title" class="add-title">Nuova uscita</p>
-    <label class="amount">
-      <span class="amount-show" aria-hidden="true"><span class="cur">€</span><span id="amount-view" class="empty">0,00</span></span><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo in euro">
-    </label>
-    <p id="amount-err" class="err" hidden></p>
     <div class="card group">
     <button type="button" id="cat-toggle" class="catsel" aria-expanded="false" aria-controls="chips"><span class="cs-l"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9-9-9z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg><i class="dot" id="cat-dot" hidden></i><span id="cat-label">Categoria</span></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div id="chips" class="catlist" role="listbox" hidden></div>
     <div class="meta"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/></svg>
       <input id="note" maxlength="120" placeholder="Nota" autocomplete="off" aria-label="Nota">
     </div>
+    </div>
+    <div class="amountbox">
+    <p id="add-title" class="add-title">Nuova uscita</p>
+    <label class="amount">
+      <span class="amount-show" aria-hidden="true"><span class="cur">€</span><span id="amount-view" class="empty">0,00</span></span><input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo in euro">
+    </label>
+    <p id="amount-err" class="err" hidden></p>
     </div>
     <div class="when" role="group" aria-label="Data">
       <button type="button" data-d="0">Oggi</button>
