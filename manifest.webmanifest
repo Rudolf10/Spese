@@ -1,6 +1,6 @@
 {
-  "name": "Spese",
-  "short_name": "Spese",
+  "name": "Expense Tracker",
+  "short_name": "Expenses",
   "lang": "it",
   "start_url": "./",
   "scope": "./",
