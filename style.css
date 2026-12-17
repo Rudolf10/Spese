@@ -36,7 +36,13 @@ input, select { background:transparent; border:0; outline:0; }
 .meta { margin-top:22px; }
 .meta { display:flex; gap:14px; border-top:1px solid var(--line); border-bottom:1px solid var(--line); }
 .meta input { flex:1; padding:13px 0; font-size:16px; min-height:46px; }
-.meta input[type=datetime-local] { flex:0 0 auto; color:var(--mute); text-align:right; }
+.when { display:flex; gap:8px; margin-top:14px; }
+.when button, .when .pick { flex:1; position:relative; display:flex; align-items:center; justify-content:center; min-height:44px;
+  border-radius:12px; background:var(--soft); color:var(--mute); font-size:15px; white-space:nowrap; overflow:hidden; }
+.when .on { background:var(--accent); color:#fff; font-weight:600; }
+.when .pick { flex:1.4; cursor:pointer; }
+/* the native date input covers the label, so a tap opens the iOS calendar */
+.when .pick input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .primary { width:100%; margin-top:24px; padding:16px; border-radius:14px; background:var(--accent); color:#fff; font-weight:600; font-size:17px; }
 .primary:disabled { opacity:.18; }
 .edit-actions { display:flex; justify-content:space-between; margin-top:16px; }

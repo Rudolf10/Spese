@@ -32,8 +32,13 @@
     <div id="chips" class="catlist" role="listbox" hidden></div>
     <div class="meta">
       <input id="note" maxlength="120" placeholder="Nota" autocomplete="off" aria-label="Nota">
-      <input id="ts" type="datetime-local" aria-label="Data e ora">
     </div>
+    <div class="when" role="group" aria-label="Data">
+      <button type="button" data-d="0">Oggi</button>
+      <button type="button" data-d="-1">Ieri</button>
+      <label class="pick"><span id="date-label">Altra data</span><input id="date" type="date" aria-label="Scegli una data"></label>
+    </div>
+    <input id="ts" type="hidden">
     <button type="button" id="save" class="primary" disabled>Salva</button>
     <div id="edit-actions" class="edit-actions" hidden>
       <button type="button" id="cancel-edit" class="link">Annulla</button>

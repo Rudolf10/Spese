@@ -111,11 +111,28 @@
     return v;
   }
   amountEl.addEventListener('input', validateForm);
-  tsEl.addEventListener('input', validateForm);
+  // Date row: Oggi / Ieri / Altra data (native calendar). The time is kept: now for new entries, original when editing.
+  const dayKey = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return C.toLocalTs(d).slice(0, 10); };
+  function setDay(day) {
+    const time = C.isValidTs(tsEl.value) ? tsEl.value.slice(11) : C.toLocalTs(new Date()).slice(11);
+    tsEl.value = `${day}T${time}`; renderWhen(); validateForm();
+  }
+  function renderWhen() {
+    const d = tsEl.value.slice(0, 10), today = dayKey(0), yest = dayKey(-1);
+    const other = d !== today && d !== yest;
+    $$('.when [data-d]').forEach((b) => b.classList.toggle('on', dayKey(+b.dataset.d) === d));
+    $('.when .pick').classList.toggle('on', other);
+    $('#date-label').textContent = other
+      ? new Date(d + 'T12:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short', year: d.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' })
+      : 'Altra data';
+    $('#date').value = d;
+  }
+  $$('.when [data-d]').forEach((b) => b.addEventListener('click', () => setDay(dayKey(+b.dataset.d))));
+  $('#date').addEventListener('change', (e) => { if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) setDay(e.target.value); });
 
   function resetForm() {
     editingId = null; curCat = null; toggleCats(false);
-    amountEl.value = ''; noteEl.value = ''; tsEl.value = C.toLocalTs(new Date());
+    amountEl.value = ''; noteEl.value = ''; tsEl.value = C.toLocalTs(new Date()); renderWhen();
     $('#edit-actions').hidden = true; $('#save').textContent = 'Salva';
     setType(curType);
   }
@@ -124,7 +141,7 @@
     const t = state.transactions.find((x) => x.id === id); if (!t) return;
     editingId = id; curCat = t.cat;
     amountEl.value = (t.cents / 100).toFixed(2).replace('.', ',');
-    noteEl.value = t.note || ''; tsEl.value = t.ts;
+    noteEl.value = t.note || ''; tsEl.value = t.ts; renderWhen();
     curType = C.typeOf(state.categories, t.cat);
     $('#edit-actions').hidden = false; $('#save').textContent = 'Salva modifiche';
     show('add'); setType(curType);
@@ -166,7 +183,7 @@
     $('#month-peek').textContent = s.count ? `${C.monthLabel(k).split(' ')[0]} · saldo ${C.formatEuro(s.balance)}` : '';
   }
   $('#month-peek').addEventListener('click', () => { viewMonth = C.monthKey(C.toLocalTs(new Date())); show('month'); });
-  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderChips(); renderPeek(); validateForm(); }
+  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderWhen(); renderChips(); renderPeek(); validateForm(); }
   $('#list').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-id]'); if (li) startEdit(li.dataset.id);
   });

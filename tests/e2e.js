@@ -16,7 +16,7 @@ const assert = require('assert');
     await page.click('#cat-toggle');
     await page.click(`.chip[data-cat="${cat}"]`);
     if (note) await page.fill('#note', note);
-    if (ts) await page.fill('#ts', ts);
+    if (ts) { await page.fill('#date', ts.slice(0, 10)); await page.evaluate((v) => { const e = document.querySelector('#ts'); e.value = e.value.slice(0, 11) + v; }, ts.slice(11)); }
     await page.click('#save');
   }
   // invalid amount -> save disabled + message
