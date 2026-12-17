@@ -1,0 +1,79 @@
+// Browser smoke test (iPhone-sized viewport). Usage: node tests/e2e.js <baseUrl> <outDir>
+const { chromium } = require(require.resolve('playwright', { paths: [process.execPath + '/../../lib/node_modules', '/usr/local/lib/node_modules', require('child_process').execSync('npm root -g').toString().trim()] }));
+const assert = require('assert');
+(async () => {
+  const [base, out] = process.argv.slice(2);
+  const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome' });
+  const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, acceptDownloads: true, locale: 'it-IT' })).newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  const dialogs = []; page.on('dialog', (d) => { dialogs.push(d.message()); d.accept(d.type() === 'prompt' ? 'CANCELLA' : undefined); });
+  await page.goto(base);
+
+  async function add(amount, cat, note, ts, type = 'Uscita') {
+    await page.click(`.seg button[data-type="${type}"]`);
+    await page.fill('#amount', amount);
+    await page.click(`.chip[data-cat="${cat}"]`);
+    if (note) await page.fill('#note', note);
+    if (ts) await page.fill('#ts', ts);
+    await page.click('#save');
+  }
+  // invalid amount -> save disabled + message
+  await page.fill('#amount', '1.234');
+  assert.ok(await page.isDisabled('#save'));
+  assert.match(await page.textContent('#amount-err'), /Ambiguo/);
+  await page.fill('#amount', '');
+
+  await add('12,50', 'Spesa', 'Pane e latte');
+  await add('45', 'Benzina', '', '2026-12-10T08:15');
+  await add('3400', 'Stipendio', 'Dicembre', '2026-12-01T09:00', 'Entrata');
+  await add('80,00', 'Svago', 'Cena', '2026-11-20T21:00');
+  await page.screenshot({ path: out + '/1-aggiungi.png' });
+  // duplicate guard
+  await add('12,5', 'Spesa', '', null);
+  assert.ok(dialogs.some((d) => /già registrato/.test(d)), 'duplicate warning shown');
+  const n = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.length);
+  assert.equal(n, 5, 'duplicate accepted after confirm');
+
+  await page.click('.tabs [data-view="list"]');
+  await page.fill('#amount', '').catch(() => {});
+  const totals = await page.textContent('#list-totals');
+  await page.screenshot({ path: out + '/2-movimenti.png' });
+  // edit: change the 45 Benzina to 50
+  await page.click('#list li:has-text("Benzina")');
+  assert.equal(await page.inputValue('#amount'), '45,00');
+  await page.fill('#amount', '50');
+  await page.click('#save');
+  const benz = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.find((t) => t.cat === 'Benzina').cents);
+  assert.equal(benz, 5000);
+
+  await page.click('.tabs [data-view="sum"]');
+  const kpi = await page.textContent('#sum-kpi');
+  await page.screenshot({ path: out + '/3-riepilogo.png', fullPage: true });
+
+  await page.click('.tabs [data-view="more"]');
+  await page.screenshot({ path: out + '/4-altro.png' });
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#exp-xlsx')]);
+  await dl.saveAs(out + '/export.xlsx');
+  const [dl2] = await Promise.all([page.waitForEvent('download'), page.click('#exp-json')]);
+  await dl2.saveAs(out + '/backup.json');
+  // rename category cascades to transactions
+  await page.evaluate(() => { window.prompt = () => 'Supermercato'; });
+  await page.click('#cat-list li:has-text("Spesa") [data-ren]');
+  const cats = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.map((t) => t.cat));
+  assert.ok(cats.includes('Supermercato') && !cats.includes('Spesa'));
+  // restore backup brings Spesa back
+  await page.setInputFiles('#imp-json', out + '/backup.json');
+  await page.waitForTimeout(300);
+  const cats2 = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.map((t) => t.cat));
+  assert.ok(cats2.includes('Spesa'));
+  // persistence across reload
+  await page.reload();
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.length), 5);
+  console.log('totals:', totals.replace(/\s+/g, ' ').trim());
+  console.log('kpi:', kpi.replace(/\s+/g, ' ').trim());
+  console.log('dialogs:', dialogs);
+  console.log('errors:', errors);
+  assert.equal(errors.length, 0);
+  await browser.close();
+  console.log('E2E OK');
+})().catch((e) => { console.error(e); process.exit(1); });
