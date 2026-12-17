@@ -163,7 +163,7 @@
     state.transactions.push({ id: newId(), ...rec });
     if (!persist()) { state.transactions.pop(); return; }
     toast(`${rec.cat} · ${C.formatEuro(rec.cents)}`);
-    const keepType = curType; resetForm(); setType(keepType); renderPeek();
+    const keepType = curType; resetForm(); setType(keepType);
   });
   $('#cancel-edit').addEventListener('click', () => { resetForm(); show('month'); });
   $('#delete').addEventListener('click', () => {
@@ -177,28 +177,73 @@
     return `<li data-id="${esc(t.id)}"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${t.ts.slice(11)}</small></div>
       <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></li>`;
   }
-  // One quiet line on top of the add screen: the month balance, tap to open the month.
-  function renderPeek() {
-    const k = C.monthKey(C.toLocalTs(new Date())), s = C.monthSummary(state, k);
-    $('#month-peek').textContent = s.count ? `${C.monthLabel(k).split(' ')[0]} · saldo ${C.formatEuro(s.balance)}` : '';
-  }
-  $('#month-peek').addEventListener('click', () => { viewMonth = C.monthKey(C.toLocalTs(new Date())); show('month'); });
-  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderWhen(); renderChips(); renderPeek(); validateForm(); }
+  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderWhen(); renderChips(); validateForm(); }
   $('#list').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-id]'); if (li) startEdit(li.dataset.id);
   });
 
   // ---------- month ----------
-  // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
+  const PALETTE = ['#d64545', '#e8833a', '#d9b310', '#3f8fd2', '#8a63c9', '#9aa0a8'];
+  let chartMode = ['trend', 'cats', 'days'].includes(meta.chartMode) ? meta.chartMode : 'trend';
+  $('#chart-mode').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-mode]'); if (!b) return;
+    chartMode = meta.chartMode = b.dataset.mode; saveMeta(); renderChart();
+  });
   function renderChart() {
+    $$('#chart-mode button').forEach((b) => b.classList.toggle('on', b.dataset.mode === chartMode));
+    if (chartMode === 'cats') return renderCatsChart();
+    if (chartMode === 'days') return renderDaysChart();
+    return renderTrendChart();
+  }
+  // Totals for the 6 and 12 months ending with the shown month.
+  function renderPeriods() {
+    const rows = [6, 12].map((n) => {
+      let inc = 0, exp = 0;
+      for (let i = 0; i < n; i++) { const m = C.monthSummary(state, C.shiftMonth(viewMonth, -i)); inc += m.income; exp += m.expense; }
+      return { n, inc, exp };
+    });
+    const e0 = (c) => C.formatEuro(Math.round(c / 100) * 100).replace(',00', '');
+    $('#m-periods').innerHTML = rows.map((r) => `<div class="period"><div class="ph">Ultimi ${r.n} mesi<small>uscite medie ${e0(r.exp / r.n)}/mese</small></div>
+      <div class="pv"><span><small>Entrate</small><b class="pos">${e0(r.inc)}</b></span><span><small>Uscite</small><b class="neg">${e0(r.exp)}</b></span>
+      <span><small>Saldo</small><b class="${r.inc - r.exp < 0 ? 'neg' : ''}">${e0(r.inc - r.exp)}</b></span></div></div>`).join('');
+  }
+  // Expenses of the month by category: donut with the top 5 and "Altre".
+  function renderCatsChart() {
+    const s = C.monthSummary(state, viewMonth);
+    const out = s.byCategory.filter((c) => c.type === 'Uscita');
+    if (!out.length) { $('#m-chart').innerHTML = '<p class="empty">Nessuna uscita</p>'; return; }
+    const top = out.slice(0, 5);
+    const rest = out.slice(5).reduce((a, c) => a + c.cents, 0);
+    if (rest) top.push({ name: 'Altre', cents: rest });
+    let acc = 0;
+    const stops = top.map((c, i) => { const a = acc; acc += c.cents / s.expense * 360; return `${PALETTE[i]} ${a}deg ${acc}deg`; });
+    $('#m-chart').innerHTML = `<div class="donutwrap"><div class="donut"><span>${C.formatEuro(s.expense)}</span></div>
+      <ul class="legend">${top.map((c, i) => `<li><i data-c="${PALETTE[i]}"></i>${esc(c.name)}<b>${Math.round(c.cents / s.expense * 100)}%</b></li>`).join('')}</ul></div>`;
+    $('#m-chart .donut').style.background = `conic-gradient(${stops.join(',')})`;
+    $$('#m-chart .legend i').forEach((el) => { el.style.background = el.dataset.c; });
+  }
+  // Expenses day by day in the shown month.
+  function renderDaysChart() {
+    const n = C.daysInMonth(viewMonth), per = new Array(n).fill(0);
+    for (const t of state.transactions) {
+      if (C.monthKey(t.ts) === viewMonth && C.typeOf(state.categories, t.cat) === 'Uscita') per[+t.ts.slice(8, 10) - 1] += t.cents;
+    }
+    const max = Math.max(1, ...per);
+    $('#m-chart').innerHTML = `<div class="days">${per.map((v, i) =>
+      `<span class="d" title="${i + 1}: ${C.formatEuro(v)}"><i data-h="${(v / max * 100).toFixed(1)}"></i></span>`).join('')}</div>
+      <div class="daylbl"><span>1</span><span>${Math.ceil(n / 2)}</span><span>${n}</span></div>`;
+    $$('#m-chart .d i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
+  }
+  // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
+  function renderTrendChart() {
     const ks = [5, 4, 3, 2, 1, 0].map((i) => C.shiftMonth(viewMonth, -i));
     const ms = ks.map((k) => C.monthSummary(state, k));
     const max = Math.max(1, ...ms.map((m) => Math.max(m.income, m.expense)));
     const h = (v) => (v / max * 100).toFixed(1);
-    $('#m-chart').innerHTML = ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}" data-k="${k}"
+    $('#m-chart').innerHTML = '<div class="chart">' + ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}" data-k="${k}"
       aria-label="${C.monthLabel(k)}: entrate ${C.formatEuro(ms[i].income)}, uscite ${C.formatEuro(ms[i].expense)}">
       <span class="bars"><i class="in" data-h="${h(ms[i].income)}"></i><i class="out" data-h="${h(ms[i].expense)}"></i></span>
-      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('');
+      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('') + '</div>';
     $$('#m-chart i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
   }
   $('#m-chart').addEventListener('click', (e) => {
@@ -212,6 +257,7 @@
     $('#m-balance').classList.toggle('neg', s.balance < 0);
     $('#m-io').innerHTML = `<span>Entrate <b class="pos">${C.formatEuro(s.income)}</b></span><span>Uscite <b class="neg">${C.formatEuro(s.expense)}</b></span>`;
     renderChart();
+    renderPeriods();
     const out = s.byCategory.filter((c) => c.type === 'Uscita');
     const max = Math.max(1, ...out.map((c) => c.cents));
     $('#m-cats').innerHTML = out.map((c) =>

@@ -19,7 +19,6 @@
 <main>
   <!-- ADD / EDIT -->
   <section id="view-add" class="view active">
-    <button type="button" id="month-peek" class="peek"></button>
     <div class="seg" role="tablist">
       <button type="button" data-type="Uscita" class="on">Uscita</button>
       <button type="button" data-type="Entrata">Entrata</button>
@@ -51,7 +50,13 @@
     <div class="monthnav"><button type="button" data-m="-1" aria-label="Mese precedente">‹</button><span class="mlabel"></span><button type="button" data-m="1" aria-label="Mese successivo">›</button></div>
     <div id="m-balance" class="balance"></div>
     <div id="m-io" class="io"></div>
-    <div id="m-chart" class="chart" aria-label="Entrate e uscite degli ultimi 6 mesi"></div>
+    <div class="seg small" id="chart-mode" role="tablist" aria-label="Tipo di grafico">
+      <button type="button" data-mode="trend">Andamento</button>
+      <button type="button" data-mode="cats">Categorie</button>
+      <button type="button" data-mode="days">Giorni</button>
+    </div>
+    <div id="m-chart"></div>
+    <div id="m-periods" class="periods"></div>
     <div id="m-cats"></div>
     <div id="list"></div>
   </section>
