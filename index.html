@@ -28,7 +28,8 @@
       <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo in euro">
     </label>
     <p id="amount-err" class="err" hidden></p>
-    <div id="chips" class="chips"></div>
+    <button type="button" id="cat-toggle" class="catsel" aria-expanded="false" aria-controls="chips"><span id="cat-label">Categoria</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+    <div id="chips" class="catlist" role="listbox" hidden></div>
     <div class="meta">
       <input id="note" maxlength="120" placeholder="Nota" autocomplete="off" aria-label="Nota">
       <input id="ts" type="datetime-local" aria-label="Data e ora">

@@ -13,6 +13,7 @@ const assert = require('assert');
     console.log('add', amount, cat);
     await page.click(`.seg button[data-type="${type}"]`);
     await page.fill('#amount', amount);
+    await page.click('#cat-toggle');
     await page.click(`.chip[data-cat="${cat}"]`);
     if (note) await page.fill('#note', note);
     if (ts) await page.fill('#ts', ts);

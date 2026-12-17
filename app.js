@@ -83,16 +83,23 @@
   }
   $$('.seg button').forEach((b) => b.addEventListener('click', () => setType(b.dataset.type)));
 
+  function toggleCats(open) {
+    $('#chips').hidden = !open;
+    $('#cat-toggle').setAttribute('aria-expanded', String(open));
+  }
+  $('#cat-toggle').addEventListener('click', () => toggleCats($('#chips').hidden));
   function renderChips() {
     const cats = state.categories.filter((c) => c.type === curType);
     // keep a category that no longer exists visible while editing an old movement
     if (curCat && !state.categories.some((c) => c.name === curCat)) cats.push({ name: curCat, type: curType });
     $('#chips').innerHTML = cats.map((c) =>
-      `<button type="button" class="chip${c.name === curCat ? ' on' : ''}" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('');
+      `<button type="button" role="option" aria-selected="${c.name === curCat}" class="chip${c.name === curCat ? ' on' : ''}" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('');
+    $('#cat-label').textContent = curCat || 'Categoria';
+    $('#cat-toggle').classList.toggle('set', !!curCat);
   }
   $('#chips').addEventListener('click', (e) => {
     const b = e.target.closest('.chip'); if (!b) return;
-    curCat = b.dataset.cat; renderChips(); validateForm();
+    curCat = b.dataset.cat; renderChips(); toggleCats(false); validateForm();
   });
 
   function validateForm() {
@@ -107,7 +114,7 @@
   tsEl.addEventListener('input', validateForm);
 
   function resetForm() {
-    editingId = null; curCat = null;
+    editingId = null; curCat = null; toggleCats(false);
     amountEl.value = ''; noteEl.value = ''; tsEl.value = C.toLocalTs(new Date());
     $('#edit-actions').hidden = true; $('#save').textContent = 'Salva';
     setType(curType);
