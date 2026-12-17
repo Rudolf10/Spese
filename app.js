@@ -59,6 +59,7 @@
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
     render(view);
+    if (view === 'add') fitAmount();
     window.scrollTo(0, 0);
   }
   $$('.tabs button').forEach((b) => b.addEventListener('click', () => show(b.dataset.view)));
@@ -130,14 +131,19 @@
     $('#save').disabled = !(v.ok && curCat && tsOk);
     return v;
   }
-  // Size the amount field to its text so the euro sign stays next to the digits
-  // (CSS field-sizing is not available on every iOS version).
-  const measure = document.createElement('canvas').getContext('2d');
+  // Size the amount field to its text so the euro sign stays next to the digits.
+  // A hidden mirror span with the same CSS is measured: canvas measureText cannot
+  // resolve iOS system fonts (ui-rounded) and under-measured the digits.
+  const mirror = document.createElement('span');
+  mirror.className = 'amount-mirror'; mirror.setAttribute('aria-hidden', 'true');
+  amountEl.after(mirror);
   function fitAmount() {
-    const cs = getComputedStyle(amountEl);
-    measure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const w = measure.measureText(amountEl.value || amountEl.placeholder).width;
-    amountEl.style.width = Math.ceil(w + 12) + 'px';
+    const text = amountEl.value || amountEl.placeholder;
+    amountEl.parentElement.classList.toggle('long', text.length > 7);
+    mirror.textContent = text;
+    const w = mirror.getBoundingClientRect().width;
+    if (w) amountEl.style.width = Math.ceil(w + 16) + 'px'; // 0 while the view is hidden: refit on show
+
   }
   amountEl.addEventListener('input', () => { fitAmount(); validateForm(); });
   // Date row: Oggi / Ieri / Altra data (native calendar). The time is kept: now for new entries, original when editing.
