@@ -27,10 +27,12 @@
       <input id="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" aria-label="Importo in euro">
     </label>
     <p id="amount-err" class="err" hidden></p>
+    <div class="card group">
     <button type="button" id="cat-toggle" class="catsel" aria-expanded="false" aria-controls="chips"><span id="cat-label">Categoria</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
     <div id="chips" class="catlist" role="listbox" hidden></div>
     <div class="meta">
       <input id="note" maxlength="120" placeholder="Nota" autocomplete="off" aria-label="Nota">
+    </div>
     </div>
     <div class="when" role="group" aria-label="Data">
       <button type="button" data-d="0">Oggi</button>
@@ -47,15 +49,20 @@
 
   <!-- MONTH: totals, categories, movements -->
   <section id="view-month" class="view">
-    <div class="monthnav"><button type="button" data-m="-1" aria-label="Mese precedente">‹</button><span class="mlabel"></span><button type="button" data-m="1" aria-label="Mese successivo">›</button></div>
-    <div id="m-balance" class="balance"></div>
-    <div id="m-io" class="io"></div>
+    <div class="monthnav"><h1 class="mlabel"></h1><span class="arrows"><button type="button" data-m="-1" aria-label="Mese precedente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button type="button" data-m="1" aria-label="Mese successivo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></span></div>
+    <div class="card hero">
+      <small class="eyebrow">Saldo del mese</small>
+      <div id="m-balance" class="balance"></div>
+      <div id="m-io" class="io"></div>
+    </div>
+    <div class="card">
     <div class="seg small" id="chart-mode" role="tablist" aria-label="Tipo di grafico">
       <button type="button" data-mode="trend">Andamento</button>
       <button type="button" data-mode="cats">Categorie</button>
       <button type="button" data-mode="days">Giorni</button>
     </div>
     <div id="m-chart"></div>
+    </div>
     <h2 class="sec">Movimenti</h2>
     <div class="search">
       <input id="q" type="search" placeholder="Cerca in tutti i movimenti" autocomplete="off" aria-label="Cerca">
@@ -64,13 +71,14 @@
     <p id="q-info" class="hint" hidden></p>
     <div id="list"></div>
     <h2 class="sec">Uscite per categoria</h2>
-    <div id="m-cats"></div>
+    <div id="m-cats" class="card"></div>
     <h2 class="sec">Periodi</h2>
-    <div id="m-periods" class="periods"></div>
+    <div id="m-periods" class="card periods"></div>
   </section>
 
   <!-- MORE -->
   <section id="view-more" class="view">
+    <h1 class="vtitle">Altro</h1>
     <p id="backup-warn" class="warn" hidden></p>
     <button type="button" id="exp-xlsx" class="primary">Esporta Excel</button>
     <ul class="menu">
@@ -80,9 +88,9 @@
       <li><label>Importa estratto Revolut (CSV)<input type="file" id="imp-rev" accept=".csv,text/csv,text/comma-separated-values" hidden></label></li>
     </ul>
     <p class="hint" id="stats"></p>
-    <h2>Ricorrenti</h2>
+    <h2 class="sec">Ricorrenti</h2>
     <ul id="rec-list" class="menu"></ul>
-    <div class="recform">
+    <div class="recform card">
       <input id="rec-note" maxlength="60" placeholder="Nome, es. Affitto" aria-label="Nome della ricorrente">
       <div class="recrow">
         <input id="rec-amount" inputmode="decimal" placeholder="Importo €" aria-label="Importo">
@@ -96,9 +104,9 @@
       </div>
     </div>
     <p class="hint">Inserite all'inizio di ogni mese (all'apertura dell'app) con la data del giorno scelto. Se crei una ricorrente con un giorno già passato, parte dal mese prossimo. Il 29, 30 e 31 nei mesi più corti diventano l'ultimo giorno del mese.</p>
-    <h2>Categorie</h2>
+    <h2 class="sec">Categorie</h2>
     <ul id="cat-list" class="menu"></ul>
-    <div class="addcat">
+    <div class="addcat card">
       <input id="cat-new" maxlength="30" placeholder="Nuova categoria" aria-label="Nuova categoria">
       <select id="cat-new-type" aria-label="Tipo"><option>Uscita</option><option>Entrata</option></select>
       <button type="button" id="cat-add" class="link">Aggiungi</button>
