@@ -219,7 +219,7 @@
     if (!swipe.dir && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) swipe.dir = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'h' : 'v';
     if (swipe.dir === 'h' && swipe.li && dx < 0) {
       const sw = swipe.li.querySelector('.sw'); sw.style.transition = 'none'; sw.style.transform = `translateX(${dx}px)`;
-      swipe.li.classList.toggle('arm', dx < -90);
+      swipe.li.classList.add('swiping'); swipe.li.classList.toggle('arm', dx < -90);
     }
   }, { passive: true });
   document.querySelector('main').addEventListener('touchend', (e) => {
@@ -231,7 +231,7 @@
     if (li) {
       const sw = li.querySelector('.sw'); sw.style.transition = ''; li.classList.remove('arm');
       if (dx < -90) { sw.style.transform = 'translateX(-100%)'; setTimeout(() => deleteWithUndo(li.dataset.id), 180); }
-      else sw.style.transform = '';
+      else { sw.style.transform = ''; setTimeout(() => li.classList.remove('swiping'), 200); }
       if (dx < 0) return;
     }
     const tag = (e.target.tagName || '').toLowerCase();
@@ -327,7 +327,7 @@
     const out = s.byCategory.filter((c) => c.type === 'Uscita');
     const max = Math.max(1, ...out.map((c) => c.cents));
     $('#m-cats').innerHTML = out.map((c) =>
-      `<div class="cat"><span>${esc(c.name)}</span><span class="v">${C.formatEuro(c.cents)}</span><div class="bar"><i data-w="${(c.cents / max * 100).toFixed(1)}"></i></div></div>`).join('');
+      `<div class="cat"><span>${esc(c.name)}</span><span class="v">${C.formatEuro(c.cents)}</span><div class="bar"><i data-w="${(c.cents / max * 100).toFixed(1)}"></i></div></div>`).join('') || '<p class="empty">Nessuna uscita</p>';
     // CSP forbids inline style attributes; setting widths through CSSOM is allowed.
     $$('#m-cats .bar i').forEach((d) => { d.style.width = d.dataset.w + '%'; });
     renderSearchCats();
