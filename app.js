@@ -131,19 +131,15 @@
     $('#save').disabled = !(v.ok && curCat && tsOk);
     return v;
   }
-  // Size the amount field to its text so the euro sign stays next to the digits.
-  // A hidden mirror span with the same CSS is measured: canvas measureText cannot
-  // resolve iOS system fonts (ui-rounded) and under-measured the digits.
-  const mirror = document.createElement('span');
-  mirror.className = 'amount-mirror'; mirror.setAttribute('aria-hidden', 'true');
-  amountEl.after(mirror);
+  // The visible amount is a plain text layer; the real input sits on top of it,
+  // full width and transparent. No width measuring, so nothing can be clipped
+  // whatever font iOS uses.
+  const amountView = $('#amount-view');
   function fitAmount() {
-    const text = amountEl.value || amountEl.placeholder;
-    amountEl.parentElement.classList.toggle('long', text.length > 7);
-    mirror.textContent = text;
-    const w = mirror.getBoundingClientRect().width;
-    if (w) amountEl.style.width = Math.ceil(w + 16) + 'px'; // 0 while the view is hidden: refit on show
-
+    const v = amountEl.value;
+    amountView.textContent = v || amountEl.placeholder;
+    amountView.classList.toggle('empty', !v);
+    amountEl.parentElement.classList.toggle('long', (v || '').length > 7);
   }
   amountEl.addEventListener('input', () => { fitAmount(); validateForm(); });
   // Date row: Oggi / Ieri / Altra data (native calendar). The time is kept: now for new entries, original when editing.
