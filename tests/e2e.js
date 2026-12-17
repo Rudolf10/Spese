@@ -10,6 +10,7 @@ const assert = require('assert');
   await page.goto(base);
 
   async function add(amount, cat, note, ts, type = 'Uscita') {
+    console.log('add', amount, cat);
     await page.click(`.seg button[data-type="${type}"]`);
     await page.fill('#amount', amount);
     await page.click(`.chip[data-cat="${cat}"]`);
@@ -34,10 +35,10 @@ const assert = require('assert');
   const n = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.length);
   assert.equal(n, 5, 'duplicate accepted after confirm');
 
-  await page.click('.tabs [data-view="list"]');
+  await page.click('.tabs [data-view="month"]');
   await page.fill('#amount', '').catch(() => {});
-  const totals = await page.textContent('#list-totals');
-  await page.screenshot({ path: out + '/2-movimenti.png' });
+  const totals = await page.textContent('#m-io');
+  await page.screenshot({ path: out + '/2-mese.png', fullPage: true });
   // edit: change the 45 Benzina to 50
   await page.click('#list li:has-text("Benzina")');
   assert.equal(await page.inputValue('#amount'), '45,00');
@@ -46,9 +47,9 @@ const assert = require('assert');
   const benz = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.find((t) => t.cat === 'Benzina').cents);
   assert.equal(benz, 5000);
 
-  await page.click('.tabs [data-view="sum"]');
-  const kpi = await page.textContent('#sum-kpi');
-  await page.screenshot({ path: out + '/3-riepilogo.png', fullPage: true });
+  await page.click('.tabs [data-view="month"]');
+  const kpi = await page.textContent('#m-balance');
+  await page.screenshot({ path: out + '/3-mese-dopo-modifica.png', fullPage: true });
 
   await page.click('.tabs [data-view="more"]');
   await page.screenshot({ path: out + '/4-altro.png' });
@@ -76,4 +77,4 @@ const assert = require('assert');
   assert.equal(errors.length, 0);
   await browser.close();
   console.log('E2E OK');
-})().catch((e) => { console.error(e); process.exit(1); });
+})().catch(async (e) => { console.error(String(e).slice(0, 300)); process.exit(1); });

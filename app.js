@@ -52,11 +52,9 @@
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
   // ---------- navigation ----------
-  const TITLES = { add: 'Nuovo movimento', list: 'Movimenti', sum: 'Riepilogo', more: 'Altro' };
   function show(view) {
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-    $('#title').textContent = view === 'add' && editingId ? 'Modifica movimento' : TITLES[view];
     render(view);
     window.scrollTo(0, 0);
   }
@@ -69,8 +67,7 @@
   function render(view) {
     $$('.mlabel').forEach((s) => { s.textContent = C.monthLabel(viewMonth); });
     if (view === 'add') renderAdd();
-    if (view === 'list') renderList();
-    if (view === 'sum') renderSummary();
+    if (view === 'month') renderMonth();
     if (view === 'more') renderMore();
   }
 
@@ -108,13 +105,11 @@
   }
   amountEl.addEventListener('input', validateForm);
   tsEl.addEventListener('input', validateForm);
-  $('#now').addEventListener('click', () => { tsEl.value = C.toLocalTs(new Date()); validateForm(); });
 
   function resetForm() {
     editingId = null; curCat = null;
     amountEl.value = ''; noteEl.value = ''; tsEl.value = C.toLocalTs(new Date());
     $('#edit-actions').hidden = true; $('#save').textContent = 'Salva';
-    $('#title').textContent = TITLES.add;
     setType(curType);
   }
 
@@ -134,7 +129,7 @@
     if (editingId) {
       Object.assign(state.transactions.find((x) => x.id === editingId), rec);
       if (!persist()) return;
-      toast('Modificato'); resetForm(); show('list');
+      toast('Modificato'); resetForm(); show('month');
       return;
     }
     // Duplicate guard: same amount and category within 2 minutes (double tap, repeated entry).
@@ -143,38 +138,46 @@
     if (dup && !confirm(`Hai già registrato ${C.formatEuro(rec.cents)} in ${rec.cat} alle ${dup.ts.slice(11)}. Salvare di nuovo?`)) return;
     state.transactions.push({ id: newId(), ...rec });
     if (!persist()) { state.transactions.pop(); return; }
-    toast(`${rec.cat}: ${C.formatEuro(rec.cents)} salvato`);
-    const keepType = curType; resetForm(); setType(keepType); renderRecent();
+    toast(`${rec.cat} · ${C.formatEuro(rec.cents)}`);
+    const keepType = curType; resetForm(); setType(keepType); renderPeek();
   });
-  $('#cancel-edit').addEventListener('click', () => { resetForm(); show('list'); });
+  $('#cancel-edit').addEventListener('click', () => { resetForm(); show('month'); });
   $('#delete').addEventListener('click', () => {
     if (!editingId || !confirm('Eliminare questo movimento?')) return;
     state.transactions = state.transactions.filter((x) => x.id !== editingId);
-    persist(); toast('Eliminato'); resetForm(); show('list');
+    persist(); toast('Eliminato'); resetForm(); show('month');
   });
 
   function txRow(t) {
     const inc = C.typeOf(state.categories, t.cat) === 'Entrata';
-    const [d, time] = t.ts.split('T');
-    return `<li data-id="${esc(t.id)}"><div><b>${esc(t.cat)}</b><small>${esc(t.note || '')}</small></div>
-      <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents)}<small>${d.slice(8)}/${d.slice(5, 7)} ${time}</small></div></li>`;
+    return `<li data-id="${esc(t.id)}"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${t.ts.slice(11)}</small></div>
+      <div class="amt ${inc ? 'pos' : ''}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></li>`;
   }
-  function renderRecent() {
-    const last = C.sortedDesc(state.transactions).slice(0, 5);
-    $('#recent').innerHTML = last.length ? '<li class="head">Ultimi inseriti</li>' + last.map(txRow).join('') : '';
+  // One quiet line on top of the add screen: the month balance, tap to open the month.
+  function renderPeek() {
+    const k = C.monthKey(C.toLocalTs(new Date())), s = C.monthSummary(state, k);
+    $('#month-peek').textContent = s.count ? `${C.monthLabel(k).split(' ')[0]} · saldo ${C.formatEuro(s.balance)}` : '';
   }
-  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderChips(); renderRecent(); validateForm(); }
-  ['#recent', '#list'].forEach((s) => $(s).addEventListener('click', (e) => {
+  $('#month-peek').addEventListener('click', () => { viewMonth = C.monthKey(C.toLocalTs(new Date())); show('month'); });
+  function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderChips(); renderPeek(); validateForm(); }
+  $('#list').addEventListener('click', (e) => {
     const li = e.target.closest('li[data-id]'); if (li) startEdit(li.dataset.id);
-  }));
+  });
 
-  // ---------- list ----------
-  function renderList() {
+  // ---------- month ----------
+  function renderMonth() {
     const s = C.monthSummary(state, viewMonth);
-    $('#list-totals').innerHTML = `<span class="pos">${C.formatEuro(s.income, { sign: true })}</span>
-      <span class="neg">${C.formatEuro(-s.expense)}</span><span>Saldo <b>${C.formatEuro(s.balance)}</b></span>`;
+    $('#m-balance').textContent = C.formatEuro(s.balance);
+    $('#m-balance').classList.toggle('neg', s.balance < 0);
+    $('#m-io').innerHTML = `<span>Entrate <b>${C.formatEuro(s.income)}</b></span><span>Uscite <b>${C.formatEuro(s.expense)}</b></span>`;
+    const out = s.byCategory.filter((c) => c.type === 'Uscita');
+    const max = Math.max(1, ...out.map((c) => c.cents));
+    $('#m-cats').innerHTML = out.map((c) =>
+      `<div class="cat"><span>${esc(c.name)}</span><span class="v">${C.formatEuro(c.cents)}</span><div class="bar"><i data-w="${(c.cents / max * 100).toFixed(1)}"></i></div></div>`).join('');
+    // CSP forbids inline style attributes; setting widths through CSSOM is allowed.
+    $$('#m-cats .bar i').forEach((d) => { d.style.width = d.dataset.w + '%'; });
     const txs = C.sortedDesc(state.transactions.filter((t) => C.monthKey(t.ts) === viewMonth));
-    if (!txs.length) { $('#list').innerHTML = '<p class="empty">Nessun movimento in questo mese.</p>'; return; }
+    if (!txs.length) { $('#list').innerHTML = '<p class="empty">Nessun movimento</p>'; return; }
     let html = '', day = '';
     for (const t of txs) {
       const d = t.ts.slice(0, 10);
@@ -187,32 +190,6 @@
       html += txRow(t);
     }
     $('#list').innerHTML = html + '</ul>';
-  }
-
-  // ---------- summary ----------
-  function renderSummary() {
-    const s = C.monthSummary(state, viewMonth);
-    const rate = s.income > 0 ? Math.round((s.balance / s.income) * 100) + '%' : '–';
-    $('#sum-kpi').innerHTML = `
-      <div class="kpi"><small>Entrate</small><b class="pos">${C.formatEuro(s.income)}</b></div>
-      <div class="kpi"><small>Uscite</small><b class="neg">${C.formatEuro(s.expense)}</b></div>
-      <div class="kpi"><small>Saldo</small><b class="${s.balance < 0 ? 'neg' : ''}">${C.formatEuro(s.balance)}</b></div>
-      <div class="kpi"><small>Risparmio</small><b>${rate}</b></div>`;
-    const out = s.byCategory.filter((c) => c.type === 'Uscita');
-    const max = Math.max(1, ...out.map((c) => c.cents));
-    $('#sum-cats').innerHTML = out.length ? out.map((c) => `
-      <div class="bar"><div class="bl"><span>${esc(c.name)}</span><span>${C.formatEuro(c.cents)} · ${s.expense ? Math.round(c.cents / s.expense * 100) : 0}%</span></div>
-      <div class="track"><div data-w="${(c.cents / max * 100).toFixed(1)}"></div></div></div>`).join('')
-      : '<p class="empty">Nessuna uscita in questo mese.</p>';
-    // CSP forbids inline style attributes; setting widths through CSSOM is allowed.
-    $$('#sum-cats .track div').forEach((d) => { d.style.width = d.dataset.w + '%'; });
-    let rows = '<tr><th>Mese</th><th>Entrate</th><th>Uscite</th><th>Saldo</th></tr>';
-    for (let i = 5; i >= 0; i--) {
-      const k = C.shiftMonth(viewMonth, -i), m = C.monthSummary(state, k);
-      rows += `<tr><td>${C.monthLabel(k).slice(0, 3)} ${k.slice(2, 4)}</td><td class="pos">${C.formatEuro(m.income)}</td>
-        <td class="neg">${C.formatEuro(m.expense)}</td><td class="${m.balance < 0 ? 'neg' : ''}">${C.formatEuro(m.balance)}</td></tr>`;
-    }
-    $('#sum-trend').innerHTML = rows;
   }
 
   // ---------- more: export / backup / categories ----------
@@ -266,14 +243,11 @@
     w.hidden = !(state.transactions.length && (days === null || days >= BACKUP_REMINDER_DAYS));
     w.textContent = days === null ? 'Non hai ancora fatto un backup o un export: i dati sono solo su questo telefono.'
       : `Ultimo backup ${days} giorni fa: esportane uno nuovo.`;
-    $('#stats').textContent = `${state.transactions.length} movimenti salvati su questo dispositivo` +
+    $('#stats').textContent = `${state.transactions.length} movimenti su questo iPhone` +
       (meta.lastExport ? ` · ultimo export ${new Date(meta.lastExport).toLocaleDateString('it-IT')}` : '');
-    const used = new Map();
-    state.transactions.forEach((t) => used.set(t.cat, (used.get(t.cat) || 0) + 1));
     $('#cat-list').innerHTML = state.categories.map((c, i) => `
-      <li><div><b>${esc(c.name)}</b><small>${c.type} · ${used.get(c.name) || 0} movimenti</small></div>
-      <div class="catbtns"><button type="button" data-ren="${i}" class="ghost sm">Rinomina</button>
-      <button type="button" data-del="${i}" class="ghost sm">✕</button></div></li>`).join('');
+      <li><span>${esc(c.name)}<small>${c.type === 'Entrata' ? 'entrata' : ''}</small></span>
+      <span class="acts"><button type="button" data-ren="${i}">Rinomina</button><button type="button" data-del="${i}" aria-label="Elimina ${esc(c.name)}">✕</button></span></li>`).join('');
     $('#cat-add').disabled = state.categories.length >= C.MAX_CATEGORIES;
   }
 

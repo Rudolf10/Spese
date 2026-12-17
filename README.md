@@ -12,7 +12,7 @@ Mensile) generato dallo stesso modello `Expense Tracker.xlsx` (v2).
 
 | File | Ruolo |
 |---|---|
-| `index.html`, `style.css` | Interfaccia (4 schede: Aggiungi, Movimenti, Riepilogo, Altro) |
+| `index.html`, `style.css` | Interfaccia minimal (3 schede: Aggiungi, Mese, Altro), tema chiaro/scuro automatico |
 | `core.js` | Logica pura: parsing importi, date, riepiloghi, CSV, validazione backup |
 | `xlsx-export.js` | Riempie i fogli Transazioni e Categorie del modello e crea lo .xlsx (zip scritto a mano) |
 | `template.js` | Il modello Excel v2 incorporato (generato, non modificare a mano) |
@@ -48,7 +48,7 @@ Su un account gratuito GitHub Pages richiede un repository pubblico: il codice �
 ## Uso
 
 - **Aggiungi**: importo → categoria → Salva. Nota e data facoltative (data = adesso).
-- **Movimenti**: tocca un movimento per modificarlo o eliminarlo.
+- **Mese**: saldo, entrate, uscite, uscite per categoria e movimenti del mese. Tocca un movimento per modificarlo o eliminarlo.
 - **Altro → Esporta Excel con analisi**: si apre il foglio di condivisione; *Salva su File* o apri con Numbers/Excel.
   Il file contiene **tutti** i movimenti: ogni export sostituisce il precedente, non va unito a mano.
 - **Altro → Salva backup**: file JSON da tenere su iCloud Drive. *Ripristina* lo ricarica (sostituisce i dati).
