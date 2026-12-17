@@ -77,3 +77,8 @@ test('validateCategoryName', () => {
   assert.equal(C.validateCategoryName('Spesa', state.categories, 0), null);
   assert.equal(C.validateCategoryName('  ', state.categories, -1), 'Nome vuoto');
 });
+
+test('parseAmount: formats coming from Wallet/Comandi', () => {
+  for (const [s, c] of Object.entries({ '€12,50': 1250, '12,50 €': 1250, 'EUR 12,50': 1250, '12.5': 1250, '1\u202f234,00 €': 123400 }))
+    assert.deepEqual(C.parseAmount(s), { ok: true, cents: c }, s);
+});

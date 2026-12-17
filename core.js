@@ -21,7 +21,7 @@
    */
   function parseAmount(input) {
     if (input === null || input === undefined) return { ok: false, error: 'Importo mancante' };
-    let s = String(input).replace(/[€\s\u00a0]/g, '');
+    let s = String(input).replace(/EUR|[€\s\u00a0\u202f]/gi, '');
     if (s === '') return { ok: false, error: 'Importo mancante' };
     if (/^[-−]/.test(s)) return { ok: false, error: 'Inserisci l\'importo senza segno: entrata o uscita la decide la categoria' };
     if (!/^[0-9.,]+$/.test(s)) return { ok: false, error: 'Importo non valido' };
