@@ -72,9 +72,3 @@ python3 tools/make_template.py "Expense Tracker.xlsx" template.js
 
 e incrementa `VERSION` in `sw.js`, altrimenti i telefoni continuano a usare la copia in cache.
 
-## Apertura automatica da Apple Wallet (Comandi)
-
-L'app accetta un link precompilato: `https://rudolf10.github.io/Spese/?importo=12,50&nota=Esselunga`.
-Importo e nota vengono inseriti, resta da scegliere la categoria e premere Salva.
-Un'automazione *Transazione* dell'app Comandi può aprire questo link a ogni pagamento con Apple Pay.
-Limite noto: iOS apre i link in Safari, non nell'icona sulla schermata Home, e i due hanno dati separati.

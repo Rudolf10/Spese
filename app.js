@@ -299,15 +299,4 @@
   tsEl.value = C.toLocalTs(new Date());
   setType('Uscita');
   show('add');
-  // Prefill from a link, e.g. the Wallet automation in Comandi:
-  // ...?importo=12,50&nota=Esselunga  -> amount and note filled, user picks the category.
-  const q = new URLSearchParams(location.search);
-  if (q.has('importo') || q.has('nota')) {
-    const raw = (q.get('importo') || '').trim().replace(/^[-−]/, '');
-    const v = C.parseAmount(raw);
-    amountEl.value = v.ok ? (v.cents / 100).toFixed(2).replace('.', ',') : raw;
-    noteEl.value = (q.get('nota') || '').trim().slice(0, 120);
-    history.replaceState(null, '', location.pathname); // a reload must not prefill again
-    validateForm();
-  }
 })();
