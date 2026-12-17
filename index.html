@@ -58,6 +58,11 @@
     <div id="m-chart"></div>
     <div id="m-periods" class="periods"></div>
     <div id="m-cats"></div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Cerca in tutti i movimenti" autocomplete="off" aria-label="Cerca">
+      <select id="q-cat" aria-label="Filtra per categoria"><option value="">Tutte</option></select>
+    </div>
+    <p id="q-info" class="hint" hidden></p>
     <div id="list"></div>
   </section>
 
@@ -69,6 +74,7 @@
       <li><button type="button" id="exp-csv">Esporta CSV</button></li>
       <li><button type="button" id="exp-json">Salva backup</button></li>
       <li><label>Ripristina backup<input type="file" id="imp-json" accept=".json,application/json" hidden></label></li>
+      <li><label>Importa estratto Revolut (CSV)<input type="file" id="imp-rev" accept=".csv,text/csv,text/comma-separated-values" hidden></label></li>
     </ul>
     <p class="hint" id="stats"></p>
     <h2>Ricorrenti</h2>
@@ -80,7 +86,11 @@
         <select id="rec-cat" aria-label="Categoria"></select>
         <select id="rec-day" aria-label="Giorno del mese"></select>
       </div>
-      <button type="button" id="rec-add" class="link">Aggiungi ricorrente</button>
+      <label class="recuntil">Fino a <input id="rec-until" type="month" aria-label="Ultimo mese (facoltativo)"><span id="rec-until-label">sempre</span></label>
+      <div class="recbtns">
+        <button type="button" id="rec-cancel" class="link" hidden>Annulla</button>
+        <button type="button" id="rec-add" class="link">Aggiungi ricorrente</button>
+      </div>
     </div>
     <p class="hint">Registrate da sole il giorno scelto, appena apri l'app. Il 29, 30 e 31 nei mesi più corti diventano l'ultimo giorno del mese.</p>
     <h2>Categorie</h2>
@@ -100,6 +110,17 @@
   <button type="button" data-view="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>Altro</span></button>
 </nav>
 <div id="toast" class="toast" hidden></div>
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+    <h2 id="sheet-title">Importa da Revolut</h2>
+    <p id="imp-info" class="hint"></p>
+    <ul id="imp-list" class="implist"></ul>
+    <div class="sheet-btns">
+      <button type="button" id="imp-cancel" class="link">Annulla</button>
+      <button type="button" id="imp-ok" class="primary">Importa</button>
+    </div>
+  </div>
+</div>
 
 <script src="core.js"></script>
 <script src="xlsx-export.js"></script>

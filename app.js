@@ -45,9 +45,11 @@
   let editingId = null;
   let viewMonth = C.monthKey(C.toLocalTs(new Date()));
 
-  function toast(msg) {
-    const t = $('#toast'); t.textContent = msg; t.hidden = false;
-    clearTimeout(toast._h); toast._h = setTimeout(() => { t.hidden = true; }, 2200);
+  function toast(msg, onUndo) {
+    const t = $('#toast'); t.hidden = false;
+    t.innerHTML = esc(msg) + (onUndo ? ' <button type="button" class="undo">Annulla</button>' : '');
+    if (onUndo) t.querySelector('.undo').addEventListener('click', () => { t.hidden = true; onUndo(); }, { once: true });
+    clearTimeout(toast._h); toast._h = setTimeout(() => { t.hidden = true; }, onUndo ? 5000 : 2200);
   }
   const newId = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 
@@ -76,12 +78,12 @@
 
   function setType(type) {
     curType = type;
-    $$('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.type === type));
+    $$('#view-add .seg button').forEach((b) => b.classList.toggle('on', b.dataset.type === type));
     document.body.classList.toggle('income', type === 'Entrata');
     if (curCat && C.typeOf(state.categories, curCat) !== type) curCat = null;
     renderChips(); validateForm();
   }
-  $$('.seg button').forEach((b) => b.addEventListener('click', () => setType(b.dataset.type)));
+  $$('#view-add .seg button').forEach((b) => b.addEventListener('click', () => setType(b.dataset.type)));
 
   function toggleCats(open) {
     $('#chips').hidden = !open;
@@ -89,15 +91,29 @@
   }
   $('#cat-toggle').addEventListener('click', () => toggleCats($('#chips').hidden));
   function renderChips() {
-    const cats = state.categories.filter((c) => c.type === curType);
+    const cats = C.categoriesByUsage(state, curType, C.toLocalTs(new Date()));
     // keep a category that no longer exists visible while editing an old movement
     if (curCat && !state.categories.some((c) => c.name === curCat)) cats.push({ name: curCat, type: curType });
     $('#chips').innerHTML = cats.map((c) =>
-      `<button type="button" role="option" aria-selected="${c.name === curCat}" class="chip${c.name === curCat ? ' on' : ''}" data-cat="${esc(c.name)}">${esc(c.name)}</button>`).join('');
+      `<button type="button" role="option" aria-selected="${c.name === curCat}" class="chip${c.name === curCat ? ' on' : ''}" data-cat="${esc(c.name)}"><i class="dot" data-c="${C.catColor(state.categories, c.name)}"></i>${esc(c.name)}</button>`).join('');
+    $$('#chips .dot').forEach((d) => { d.style.background = d.dataset.c; });
+    $('#chips').insertAdjacentHTML('beforeend', `<div class="newcat"><input id="newcat" maxlength="30" placeholder="+ Nuova categoria ${curType === 'Entrata' ? 'di entrata' : 'di uscita'}" autocomplete="off" aria-label="Nuova categoria">
+      <button type="button" id="newcat-add">Aggiungi</button></div>`);
     $('#cat-label').textContent = curCat || 'Categoria';
     $('#cat-toggle').classList.toggle('set', !!curCat);
   }
+  // New category straight from the dropdown: created with the current type and selected.
+  function addCategoryInline() {
+    const name = $('#newcat').value;
+    const err = C.validateCategoryName(name, state.categories, -1); if (err) { alert(err); return; }
+    if (state.categories.length >= C.MAX_CATEGORIES) { alert(`Massimo ${C.MAX_CATEGORIES} categorie (limite del foglio Excel).`); return; }
+    state.categories.push({ name: name.trim(), type: curType });
+    if (!persist()) { state.categories.pop(); return; }
+    curCat = name.trim(); renderChips(); toggleCats(false); validateForm(); toast(`Categoria ${curCat} creata`);
+  }
+  $('#chips').addEventListener('keydown', (e) => { if (e.target.id === 'newcat' && e.key === 'Enter') { e.preventDefault(); addCategoryInline(); } });
   $('#chips').addEventListener('click', (e) => {
+    if (e.target.closest('#newcat-add')) { addCategoryInline(); return; }
     const b = e.target.closest('.chip'); if (!b) return;
     curCat = b.dataset.cat; renderChips(); toggleCats(false); validateForm();
   });
@@ -172,18 +188,67 @@
     persist(); toast('Eliminato'); resetForm(); show('month');
   });
 
-  function txRow(t) {
+  function txRow(t, withDate) {
     const inc = C.typeOf(state.categories, t.cat) === 'Entrata';
-    return `<li data-id="${esc(t.id)}"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${t.ts.slice(11)}</small></div>
-      <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></li>`;
+    const when = withDate ? `${t.ts.slice(8, 10)}/${t.ts.slice(5, 7)}/${t.ts.slice(2, 4)}` : t.ts.slice(11);
+    return `<li data-id="${esc(t.id)}"><div class="sw"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${when}</small></div>
+      <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></div></li>`;
   }
   function renderAdd() { if (!tsEl.value) tsEl.value = C.toLocalTs(new Date()); renderWhen(); renderChips(); validateForm(); }
   $('#list').addEventListener('click', (e) => {
+    if (swipe.justSwiped) return;
     const li = e.target.closest('li[data-id]'); if (li) startEdit(li.dataset.id);
   });
 
+  // ---------- swipe: rows (left = delete, with undo) and tabs (left/right) ----------
+  const VIEWS = ['add', 'month', 'more'];
+  const swipe = { x: 0, y: 0, t: 0, li: null, dir: null, justSwiped: false };
+  function deleteWithUndo(id) {
+    const i = state.transactions.findIndex((x) => x.id === id); if (i < 0) return;
+    const [t] = state.transactions.splice(i, 1); persist(); renderMonth();
+    toast('Eliminato', () => { state.transactions.push(t); persist(); renderMonth(); });
+  }
+  document.querySelector('main').addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || !$('#sheet').hidden) return;
+    const p = e.touches[0];
+    Object.assign(swipe, { x: p.clientX, y: p.clientY, t: Date.now(), dir: null, li: e.target.closest('#list li[data-id]') });
+  }, { passive: true });
+  document.querySelector('main').addEventListener('touchmove', (e) => {
+    if (!swipe.t) return;
+    const p = e.touches[0], dx = p.clientX - swipe.x, dy = p.clientY - swipe.y;
+    if (!swipe.dir && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) swipe.dir = Math.abs(dx) > Math.abs(dy) * 1.5 ? 'h' : 'v';
+    if (swipe.dir === 'h' && swipe.li && dx < 0) {
+      const sw = swipe.li.querySelector('.sw'); sw.style.transition = 'none'; sw.style.transform = `translateX(${dx}px)`;
+      swipe.li.classList.toggle('arm', dx < -90);
+    }
+  }, { passive: true });
+  document.querySelector('main').addEventListener('touchend', (e) => {
+    if (!swipe.t) return;
+    const p = e.changedTouches[0], dx = p.clientX - swipe.x, dy = p.clientY - swipe.y, fast = Date.now() - swipe.t < 700;
+    const li = swipe.li; swipe.t = 0;
+    if (swipe.dir !== 'h') return;
+    swipe.justSwiped = true; setTimeout(() => { swipe.justSwiped = false; }, 350);
+    if (li) {
+      const sw = li.querySelector('.sw'); sw.style.transition = ''; li.classList.remove('arm');
+      if (dx < -90) { sw.style.transform = 'translateX(-100%)'; setTimeout(() => deleteWithUndo(li.dataset.id), 180); }
+      else sw.style.transform = '';
+      if (dx < 0) return;
+    }
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (['input', 'select', 'textarea'].includes(tag) || Math.abs(dx) < 70 || Math.abs(dy) > 60 || !fast) return;
+    const cur = VIEWS.indexOf(document.querySelector('.view.active').id.replace('view-', ''));
+    const next = cur + (dx < 0 ? 1 : -1);
+    if (next >= 0 && next < VIEWS.length) show(VIEWS[next]);
+  });
+
   // ---------- month ----------
-  const PALETTE = ['#d64545', '#e8833a', '#d9b310', '#3f8fd2', '#8a63c9', '#9aa0a8'];
+  function renderSearchCats() {
+    const sel = $('#q-cat'), v = sel.value;
+    sel.innerHTML = '<option value="">Tutte</option>' + state.categories.map((c) => `<option${c.name === v ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  }
+  let qTimer;
+  $('#q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(renderMonth, 150); });
+  $('#q-cat').addEventListener('change', renderMonth);
   let chartMode = ['trend', 'cats', 'days'].includes(meta.chartMode) ? meta.chartMode : 'trend';
   $('#chart-mode').addEventListener('click', (e) => {
     const b = e.target.closest('[data-mode]'); if (!b) return;
@@ -215,10 +280,11 @@
     const top = out.slice(0, 5);
     const rest = out.slice(5).reduce((a, c) => a + c.cents, 0);
     if (rest) top.push({ name: 'Altre', cents: rest });
+    const col = top.map((c) => (c.name === 'Altre' && rest ? '#9aa0a8' : C.catColor(state.categories, c.name)));
     let acc = 0;
-    const stops = top.map((c, i) => { const a = acc; acc += c.cents / s.expense * 360; return `${PALETTE[i]} ${a}deg ${acc}deg`; });
+    const stops = top.map((c, i) => { const a = acc; acc += c.cents / s.expense * 360; return `${col[i]} ${a}deg ${acc}deg`; });
     $('#m-chart').innerHTML = `<div class="donutwrap"><div class="donut"><span>${C.formatEuro(s.expense)}</span></div>
-      <ul class="legend">${top.map((c, i) => `<li><i data-c="${PALETTE[i]}"></i>${esc(c.name)}<b>${Math.round(c.cents / s.expense * 100)}%</b></li>`).join('')}</ul></div>`;
+      <ul class="legend">${top.map((c, i) => `<li><i data-c="${col[i]}"></i>${esc(c.name)}<b>${Math.round(c.cents / s.expense * 100)}%</b></li>`).join('')}</ul></div>`;
     $('#m-chart .donut').style.background = `conic-gradient(${stops.join(',')})`;
     $$('#m-chart .legend i').forEach((el) => { el.style.background = el.dataset.c; });
   }
@@ -264,6 +330,17 @@
       `<div class="cat"><span>${esc(c.name)}</span><span class="v">${C.formatEuro(c.cents)}</span><div class="bar"><i data-w="${(c.cents / max * 100).toFixed(1)}"></i></div></div>`).join('');
     // CSP forbids inline style attributes; setting widths through CSSOM is allowed.
     $$('#m-cats .bar i').forEach((d) => { d.style.width = d.dataset.w + '%'; });
+    renderSearchCats();
+    const q = $('#q').value.trim(), qc = $('#q-cat').value;
+    if (q || qc) {
+      const res = C.searchTransactions(state, { q, cat: qc });
+      const tot = res.reduce((a, t) => a + (C.typeOf(state.categories, t.cat) === 'Entrata' ? t.cents : -t.cents), 0);
+      $('#q-info').hidden = false;
+      $('#q-info').textContent = `${res.length} movimenti in tutti i mesi · totale ${C.formatEuro(tot)}`;
+      $('#list').innerHTML = res.length ? '<ul class="list">' + res.slice(0, 300).map((t) => txRow(t, true)).join('') + '</ul>' : '<p class="empty">Nessun risultato</p>';
+      return;
+    }
+    $('#q-info').hidden = true;
     const txs = C.sortedDesc(state.transactions.filter((t) => C.monthKey(t.ts) === viewMonth));
     if (!txs.length) { $('#list').innerHTML = '<p class="empty">Nessun movimento</p>'; return; }
     let html = '', day = '';
@@ -340,12 +417,61 @@
     renderRecurring();
   }
 
+  // ---------- Revolut import ----------
+  let impRows = [];
+  $('#imp-rev').addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 5e6) { alert('File troppo grande (max 5 MB)'); return; }
+    const r = C.parseRevolut(await f.text(), state);
+    if (!r.ok) { alert(r.error); return; }
+    impRows = r.rows.filter((x) => !x.invalid);
+    const bad = r.rows.length - impRows.length;
+    if (!impRows.length) { alert('Nessun movimento leggibile nel file.'); return; }
+    renderImport(bad); $('#sheet').hidden = false; document.body.classList.add('noscroll');
+  });
+  function catOptions(type, sel) {
+    return state.categories.filter((c) => c.type === type).map((c) => `<option${c.name === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+  }
+  function renderImport(bad) {
+    const n = impRows.filter((x) => x.include).length;
+    if (bad !== undefined) {
+      const dup = impRows.filter((x) => x.dup).length;
+      $('#imp-info').textContent = `${impRows.length} righe lette` + (dup ? ` · ${dup} già presenti` : '') + (bad ? ` · ${bad} illeggibili` : '') +
+        '. Controlla le categorie: quelle proposte vengono da come hai classificato movimenti simili.';
+    }
+    $('#imp-list').innerHTML = C.sortedDesc(impRows).map((x) => `<li class="${x.include ? '' : 'off'}">
+      <label class="chk"><input type="checkbox" data-iinc="${x.id}"${x.include ? ' checked' : ''}></label>
+      <div class="imain"><div>${esc(x.note || '—')}</div><small>${x.ts.slice(8, 10)}/${x.ts.slice(5, 7)}/${x.ts.slice(0, 4)}${x.reason ? ' · ' + esc(x.reason) : ''}</small>
+      <select data-icat="${x.id}" aria-label="Categoria">${catOptions(x.type, x.cat)}</select></div>
+      <div class="amt ${x.type === 'Entrata' ? 'pos' : 'neg'}">${C.formatEuro(x.type === 'Entrata' ? x.cents : -x.cents, { sign: x.type === 'Entrata' })}</div></li>`).join('');
+    $('#imp-ok').textContent = `Importa ${n}`; $('#imp-ok').disabled = !n;
+  }
+  $('#imp-list').addEventListener('change', (e) => {
+    const inc = e.target.closest('[data-iinc]'), cat = e.target.closest('[data-icat]');
+    if (inc) { impRows.find((x) => x.id === inc.dataset.iinc).include = inc.checked; renderImport(); }
+    if (cat) impRows.find((x) => x.id === cat.dataset.icat).cat = cat.value;
+  });
+  function closeSheet() { $('#sheet').hidden = true; document.body.classList.remove('noscroll'); impRows = []; }
+  $('#imp-cancel').addEventListener('click', closeSheet);
+  $('#imp-ok').addEventListener('click', () => {
+    const ids = new Set(state.transactions.map((t) => t.id));
+    const add = impRows.filter((x) => x.include && !ids.has(x.id)).map((x) => ({ id: x.id, ts: x.ts, cat: x.cat, note: x.note, cents: x.cents }));
+    state.transactions.push(...add);
+    if (!persist()) { state.transactions.splice(-add.length); return; }
+    closeSheet(); toast(`Importati ${add.length} movimenti`); renderMore();
+  });
+
   // ---------- recurring ----------
   function renderRecurring() {
     $('#rec-list').innerHTML = state.recurring.map((r, i) => {
       const inc = C.typeOf(state.categories, r.cat) === 'Entrata';
-      return `<li><span>${esc(r.note || r.cat)}<small>${r.note ? esc(r.cat) + ' · ' : ''}giorno ${r.day}</small></span>
+      const nd = C.nextDue(r);
+      const status = r.paused ? 'in pausa' : !nd ? 'terminata'
+        : 'prossima ' + new Date(nd.slice(0, 10) + 'T12:00').toLocaleDateString('it-IT', { day: 'numeric', month: 'short' }) + (r.until ? ` · fino a ${C.monthLabel(r.until)}` : '');
+      return `<li class="rec${r.paused || !nd ? ' off' : ''}${i === recEditing ? ' editing' : ''}"><button type="button" class="rtap" data-redit="${i}">${esc(r.note || r.cat)}<small>${r.note ? esc(r.cat) + ' · ' : ''}giorno ${r.day} · ${status}</small></button>
         <span class="acts"><span class="${inc ? 'pos' : 'neg'} num">${C.formatEuro(inc ? r.cents : -r.cents, { sign: inc })}</span>
+        <button type="button" data-rpause="${i}">${r.paused ? 'Riprendi' : 'Pausa'}</button>
         <button type="button" data-rdel="${i}" aria-label="Elimina ricorrente">✕</button></span></li>`;
     }).join('');
     const sel = $('#rec-cat').value;
@@ -355,25 +481,52 @@
       $('#rec-day').innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">giorno ${i + 1}</option>`).join('');
     }
   }
+  let recEditing = -1;
+  function recFormReset() {
+    recEditing = -1; $('#rec-note').value = ''; $('#rec-amount').value = ''; $('#rec-until').value = '';
+    $('#rec-add').textContent = 'Aggiungi ricorrente'; $('#rec-cancel').hidden = true; renderUntil();
+  }
+  function renderUntil() { const u = $('#rec-until').value; $('#rec-until-label').textContent = u ? C.monthLabel(u) : 'sempre'; }
+  $('#rec-until').addEventListener('change', renderUntil);
+  $('#rec-cancel').addEventListener('click', () => { recFormReset(); renderMore(); });
   $('#rec-add').addEventListener('click', () => {
     const v = C.parseAmount($('#rec-amount').value);
     if (!v.ok) { alert(v.error); return; }
     const cat = $('#rec-cat').value; if (!cat) { alert('Scegli una categoria'); return; }
-    const day = +$('#rec-day').value;
-    const now = C.toLocalTs(new Date());
-    const r = { id: newId(), cat, cents: v.cents, day, from: C.firstDueMonth(day, now), note: $('#rec-note').value.trim().slice(0, 60) };
-    state.recurring.push(r);
+    const day = +$('#rec-day').value, until = $('#rec-until').value || '';
+    const now = C.toLocalTs(new Date()), note = $('#rec-note').value.trim().slice(0, 60);
+    if (until && until < C.monthKey(now)) { alert('La data di fine è già passata'); return; }
+    const editing = recEditing >= 0;
+    if (editing) Object.assign(state.recurring[recEditing], { cat, cents: v.cents, day, note, until });
+    else state.recurring.push({ id: newId(), cat, cents: v.cents, day, from: C.firstDueMonth(day, now), note, paused: false, until });
     const added = C.applyRecurring(state, now); // due today -> registered right away
-    if (!persist()) { state.recurring.pop(); return; }
-    $('#rec-note').value = ''; $('#rec-amount').value = '';
-    toast(added.length ? 'Ricorrente aggiunta e registrata oggi' : `Ricorrente aggiunta: dal ${C.monthLabel(r.from)}`);
-    renderMore();
+    if (!persist()) return;
+    const r = editing ? state.recurring[recEditing] : state.recurring[state.recurring.length - 1];
+    toast(editing ? 'Ricorrente aggiornata' : added.length ? 'Ricorrente aggiunta e registrata oggi' : `Ricorrente aggiunta: dal ${C.monthLabel(r.from)}`);
+    recFormReset(); renderMore();
   });
   $('#rec-list').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-redit]'), pa = e.target.closest('[data-rpause]');
+    if (ed) {
+      const r = state.recurring[recEditing = +ed.dataset.redit];
+      $('#rec-note').value = r.note; $('#rec-amount').value = (r.cents / 100).toFixed(2).replace('.', ',');
+      $('#rec-cat').value = r.cat; $('#rec-day').value = String(r.day); $('#rec-until').value = r.until || ''; renderUntil();
+      $('#rec-add').textContent = 'Salva modifiche'; $('#rec-cancel').hidden = false;
+      renderRecurring(); $('#rec-note').scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (pa) {
+      const r = state.recurring[+pa.dataset.rpause];
+      // resuming never back-fills the paused months
+      if (r.paused) { r.paused = false; r.from = C.firstDueMonth(r.day, C.toLocalTs(new Date())); } else r.paused = true;
+      C.applyRecurring(state, C.toLocalTs(new Date()));
+      persist(); renderMore(); toast(r.paused ? 'In pausa' : 'Ripresa');
+      return;
+    }
     const b = e.target.closest('[data-rdel]'); if (!b) return;
     const r = state.recurring[+b.dataset.rdel];
     if (!confirm(`Eliminare la ricorrente ${r.note || r.cat}? I movimenti già registrati restano.`)) return;
-    state.recurring.splice(+b.dataset.rdel, 1); persist(); renderMore();
+    state.recurring.splice(+b.dataset.rdel, 1); recFormReset(); persist(); renderMore();
   });
   // Register what is due; runs at start and every time the app comes back to the foreground.
   function runRecurring() {

@@ -79,3 +79,13 @@ In **Altro → Ricorrenti**: nome, importo, categoria e giorno del mese. Il movi
 alle 9:00 del giorno scelto, la prima volta che apri l'app da quel giorno in poi (se non la apri per
 mesi, all'apertura recupera tutti i mesi mancanti). Il 29, 30 e 31 nei mesi corti diventano l'ultimo giorno.
 Eliminare una ricorrente non cancella i movimenti già registrati; un movimento ricorrente eliminato a mano non viene ricreato.
+
+## Altre funzioni
+
+- **Swipe**: a destra/sinistra sullo schermo per cambiare scheda; a sinistra su un movimento per eliminarlo (con *Annulla*).
+- **Ricerca** (scheda Mese): testo libero su nota, categoria o importo (es. `12,50`) e filtro per categoria, in tutti i mesi.
+- **Categorie**: nel menu sono ordinate per uso negli ultimi 90 giorni, con un colore (lo stesso del grafico); in fondo al menu si crea una nuova categoria.
+- **Ricorrenti**: tocca per modificare; *Pausa/Riprendi* (alla ripresa non recupera i mesi in pausa); *Fino a* per una data di fine.
+- **Import Revolut** (Altro → Importa estratto Revolut): CSV dell'estratto conto. Importo negativo = uscita, positivo = entrata,
+  commissione sommata alle uscite. Partono deselezionate: righe non completate, valute diverse da EUR, ricariche/cambi,
+  doppioni. La categoria proposta deriva da come hai classificato movimenti con la stessa descrizione.

@@ -111,3 +111,77 @@ test('validateBackup: recurring optional and validated', () => {
   assert.equal(C.validateBackup({ ...base, recurring: [{ id: 'a', cat: 'Spesa', cents: 100, day: 32, from: '2026-01' }] }).ok, false);
   assert.equal(C.validateBackup({ ...base, recurring: [{ id: 'a', cat: 'Spesa', cents: 100, day: 3, from: '2026-01' }] }).ok, true);
 });
+
+test('recurring: pause and until', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [],
+    recurring: [{ id: 'a', cat: 'Spesa', cents: 100, day: 1, from: '2026-01', note: '', paused: true, until: '' },
+                { id: 'b', cat: 'Spesa', cents: 100, day: 1, from: '2026-01', note: '', paused: false, until: '2026-02' }] };
+  const added = C.applyRecurring(st, '2026-05-10T10:00');
+  assert.deepEqual(added.map((t) => t.id), ['rec-b-2026-01', 'rec-b-2026-02']);
+  assert.equal(C.nextDue(st.recurring[0]), null);
+  assert.equal(C.nextDue(st.recurring[1]), null, 'ended');
+});
+
+test('categoriesByUsage and catColor', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [
+    { id: '1', ts: '2026-12-01T10:00', cat: 'Benzina', note: '', cents: 1 }, { id: '2', ts: '2026-12-02T10:00', cat: 'Benzina', note: '', cents: 1 },
+    { id: '3', ts: '2026-12-02T10:00', cat: 'Moto', note: '', cents: 1 }, { id: '4', ts: '2026-01-02T10:00', cat: 'Viaggi', note: '', cents: 1 }] };
+  const order = C.categoriesByUsage(st, 'Uscita', '2026-12-17T10:00').map((c) => c.name);
+  assert.deepEqual(order.slice(0, 4), ['Benzina', 'Moto', 'Spesa', 'Svago']); // Viaggi is older than 90 days
+  assert.equal(C.catColor(st.categories, 'Spesa'), '#d64545');
+  assert.equal(C.shiftDay('2026-03-01T10:00', -1), '2026-02-28T10:00');
+});
+
+test('searchTransactions', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [
+    { id: '1', ts: '2026-12-01T10:00', cat: 'Spesa', note: 'Esselunga Città', cents: 1250 },
+    { id: '2', ts: '2026-12-02T10:00', cat: 'Svago', note: 'Cinema', cents: 900 }] };
+  assert.deepEqual(C.searchTransactions(st, { q: 'citta' }).map((t) => t.id), ['1']);
+  assert.deepEqual(C.searchTransactions(st, { q: '12,50' }).map((t) => t.id), ['1']);
+  assert.deepEqual(C.searchTransactions(st, { cat: 'Svago' }).map((t) => t.id), ['2']);
+  assert.equal(C.searchTransactions(st, {}).length, 2);
+});
+
+test('suggestCategory', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [
+    { id: '1', ts: '2026-12-01T10:00', cat: 'Spesa', note: 'Esselunga', cents: 1 },
+    { id: '2', ts: '2026-12-02T10:00', cat: 'Spesa', note: 'Esselunga Viale', cents: 1 },
+    { id: '3', ts: '2026-12-03T10:00', cat: 'Svago', note: 'Esselunga', cents: 1 },
+    { id: '4', ts: '2026-12-04T10:00', cat: 'Spesa', note: 'esselunga', cents: 1 }] };
+  assert.equal(C.suggestCategory(st, 'ESSELUNGA', 'Uscita'), 'Spesa');
+  assert.equal(C.suggestCategory(st, 'Esselunga Corso Como', 'Uscita'), 'Spesa');
+  assert.equal(C.suggestCategory(st, 'Conad', 'Uscita'), null);
+});
+
+test('parseRevolut: English export', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [{ id: 'x', ts: '2026-12-02T08:00', cat: 'Spesa', note: 'Esselunga', cents: 1250 }] };
+  const csv = 'Type,Product,Started Date,Completed Date,Description,Amount,Fee,Currency,State,Balance\n' +
+    'CARD_PAYMENT,Current,2026-12-01 12:00:00,2026-12-02 08:15:30,Esselunga,-12.50,0.00,EUR,COMPLETED,100.00\n' +
+    'CARD_PAYMENT,Current,2026-12-03 19:00:00,2026-12-03 19:00:05,"Bar, Centrale",-3.20,0.10,EUR,COMPLETED,96.70\n' +
+    'TOPUP,Current,2026-12-04 10:00:00,2026-12-04 10:00:01,Top-up by *1234,200.00,0.00,EUR,COMPLETED,296.70\n' +
+    'TRANSFER,Current,2026-12-05 10:00:00,2026-12-05 10:00:01,Payment from Mario,50.00,0.00,EUR,COMPLETED,346.70\n' +
+    'CARD_PAYMENT,Current,2026-12-06 10:00:00,,Amazon,-9.99,0.00,EUR,PENDING,336.71\n' +
+    'CARD_PAYMENT,Current,2026-12-07 10:00:00,2026-12-07 10:00:00,Shop UK,-5.00,0.00,GBP,COMPLETED,331.71\n';
+  const r = C.parseRevolut(csv, st);
+  assert.equal(r.ok, true);
+  const by = Object.fromEntries(r.rows.map((x) => [x.note, x]));
+  assert.equal(by['Esselunga'].dup, true); assert.equal(by['Esselunga'].include, false);
+  assert.equal(by['Esselunga'].cat, 'Spesa');
+  assert.equal(by['Bar, Centrale'].cents, 330); assert.equal(by['Bar, Centrale'].include, true);
+  assert.equal(by['Bar, Centrale'].ts, '2026-12-03T19:00');
+  assert.equal(by['Top-up by *1234'].include, false);
+  assert.equal(by['Payment from Mario'].type, 'Entrata'); assert.equal(by['Payment from Mario'].cat, 'Altre entrate');
+  assert.equal(by['Amazon'].include, false); assert.equal(by['Amazon'].reason, 'non completata');
+  assert.equal(by['Shop UK'].reason, 'valuta GBP');
+  const again = C.parseRevolut(csv, st);
+  assert.deepEqual(again.rows.map((x) => x.id), r.rows.map((x) => x.id), 'stable ids');
+});
+
+test('parseRevolut: Italian headers, semicolons, decimal comma; bad header', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES, transactions: [] };
+  const csv = 'Tipo;Prodotto;Data di inizio;Data di completamento;Descrizione;Importo;Commissione;Valuta;Stato;Saldo\n' +
+    'Pagamento con carta;Attuale;2026-12-01 12:00:00;2026-12-01 12:00:05;Conad;-1.234,50;0,00;EUR;COMPLETATO;10,00\n';
+  const r = C.parseRevolut(csv, st);
+  assert.equal(r.rows[0].cents, 123450); assert.equal(r.rows[0].include, true);
+  assert.equal(C.parseRevolut('a,b\n1,2\n', st).ok, false);
+});

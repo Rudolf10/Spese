@@ -131,8 +131,9 @@
     const ids = new Set(state.transactions.map((t) => t.id));
     const cur = monthKey(nowTs), today = nowTs.slice(0, 10);
     for (const r of state.recurring || []) {
+      if (r.paused) continue;
       let k = r.from, guard = 0;
-      while (k <= cur && guard++ < 240) {
+      while (k <= cur && (!r.until || k <= r.until) && guard++ < 240) {
         const ts = recurringTs(r, k);
         if (ts.slice(0, 10) > today) break;
         const id = `rec-${r.id}-${k}`;
@@ -145,6 +146,142 @@
       r.from = k;
     }
     return added;
+  }
+
+  /** Next occurrence of a recurring item as a timestamp, or null when paused or ended. */
+  function nextDue(r) {
+    if (r.paused || (r.until && r.from > r.until)) return null;
+    return recurringTs(r, r.from);
+  }
+
+  // ---------- categories: colour and usage ----------
+  const CAT_COLORS = ['#d64545', '#e8833a', '#d9b310', '#3f8fd2', '#8a63c9', '#2aa198', '#c2417f', '#6b8e23',
+    '#b5651d', '#5f7fbf', '#9c6ade', '#e0a800', '#1f9d55', '#17a2b8', '#7a8b99', '#ff7f50', '#8b4513', '#4682b4', '#c71585', '#556b2f'];
+  function catColor(categories, name) {
+    const i = categories.findIndex((c) => c.name === name);
+    return i < 0 ? '#9aa0a8' : CAT_COLORS[i % CAT_COLORS.length];
+  }
+  /** Categories of a type, most used in the last 90 days first (ties keep the user's order). */
+  function categoriesByUsage(state, type, nowTs) {
+    const since = shiftDay(nowTs, -90), n = new Map();
+    for (const t of state.transactions) if (t.ts >= since) n.set(t.cat, (n.get(t.cat) || 0) + 1);
+    return state.categories.map((c, i) => ({ ...c, i, uses: n.get(c.name) || 0 }))
+      .filter((c) => c.type === type).sort((a, b) => b.uses - a.uses || a.i - b.i);
+  }
+  function shiftDay(ts, days) {
+    const [y, m, d] = ts.slice(0, 10).split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d + days));
+    return dt.toISOString().slice(0, 10) + ts.slice(10);
+  }
+
+  // ---------- search ----------
+  const norm = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  /** Filter by free text (note, category or amount like "12,50") and/or exact category. Newest first. */
+  function searchTransactions(state, { q = '', cat = '' } = {}) {
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    return sortedDesc(state.transactions.filter((t) => {
+      if (cat && t.cat !== cat) return false;
+      const hay = norm(`${t.note} ${t.cat} ${(t.cents / 100).toFixed(2).replace('.', ',')}`);
+      return words.every((w) => hay.includes(w));
+    }));
+  }
+
+  // ---------- category suggestion from the note ----------
+  /** Most frequent category used before for the same note (exact, then same first word). null if none. */
+  function suggestCategory(state, note, type) {
+    const n = norm(note).trim(); if (!n) return null;
+    const first = n.split(/\s+/)[0];
+    const pick = (match) => {
+      const cnt = new Map();
+      for (const t of state.transactions) {
+        if (typeOf(state.categories, t.cat) !== type || !state.categories.some((c) => c.name === t.cat)) continue;
+        if (match(norm(t.note).trim())) cnt.set(t.cat, (cnt.get(t.cat) || 0) + 1);
+      }
+      let best = null, max = 0;
+      for (const [c, k] of cnt) if (k > max) { best = c; max = k; }
+      return best;
+    };
+    return pick((x) => x === n) || (first.length >= 3 ? pick((x) => x.split(/\s+/)[0] === first) : null);
+  }
+
+  // ---------- Revolut CSV import ----------
+  /** RFC 4180 CSV parser; delimiter auto-detected between , and ; from the header line. */
+  function parseCsv(text) {
+    text = String(text).replace(/^\ufeff/, '');
+    const head = text.slice(0, text.indexOf('\n') >>> 0);
+    const delim = (head.match(/;/g) || []).length > (head.match(/,/g) || []).length ? ';' : ',';
+    const rows = []; let row = [], f = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (q) {
+        if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch;
+      } else if (ch === '"') q = true;
+      else if (ch === delim) { row.push(f); f = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(f); f = ''; if (row.some((x) => x !== '')) rows.push(row); row = [];
+      } else f += ch;
+    }
+    row.push(f); if (row.some((x) => x !== '')) rows.push(row);
+    return rows;
+  }
+  const REV_COLS = {
+    type: ['type', 'tipo'], started: ['started date', 'data di inizio'], completed: ['completed date', 'data di completamento'],
+    desc: ['description', 'descrizione'], amount: ['amount', 'importo'], fee: ['fee', 'commissione', 'commissioni', 'costo'],
+    currency: ['currency', 'valuta'], state: ['state', 'stato'],
+  };
+  const SKIP_TYPES = ['topup', 'top-up', 'ricarica', 'exchange', 'cambio', 'cambio valuta'];
+  function revNumber(x) {
+    let v = String(x || '').trim().replace(/\s/g, '');
+    if (/,\d{1,2}$/.test(v)) v = v.replace(/\./g, '').replace(',', '.'); else v = v.replace(/,/g, '');
+    const n = Number(v); return Number.isFinite(n) ? n : NaN;
+  }
+  /**
+   * Parse a Revolut account statement CSV into import candidates.
+   * Negative amount = Uscita, positive = Entrata; fee added to expenses. Rows not completed,
+   * not in EUR, top-ups/exchanges and duplicates of existing movements start unselected.
+   */
+  function parseRevolut(text, state) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) return { ok: false, error: 'File vuoto o non leggibile' };
+    const h = rows[0].map((x) => norm(x).trim());
+    const col = {};
+    for (const [k, names] of Object.entries(REV_COLS)) col[k] = h.findIndex((x) => names.includes(x));
+    const missing = ['desc', 'amount'].filter((k) => col[k] < 0);
+    if (missing.length || (col.started < 0 && col.completed < 0)) {
+      return { ok: false, error: 'Colonne non riconosciute: ' + rows[0].join(', ') };
+    }
+    const have = new Set(state.transactions.map((t) => `${t.ts.slice(0, 10)}|${t.cents}|${norm(t.note).trim()}`));
+    const ids = new Set(state.transactions.map((t) => t.id));
+    const out = [];
+    rows.slice(1).forEach((r, line) => {
+      const get = (k) => (col[k] >= 0 ? (r[col[k]] || '').trim() : '');
+      const dateRaw = get('completed') || get('started');
+      const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(dateRaw) || /^(\d{2})\/(\d{2})\/(\d{4})[ ,]+(\d{2}):(\d{2})/.exec(dateRaw);
+      const amount = revNumber(get('amount')), fee = Math.abs(revNumber(get('fee')) || 0);
+      const item = { line: line + 2, raw: dateRaw, note: get('desc').slice(0, 120), include: true, reason: '' };
+      if (!m || !Number.isFinite(amount) || amount === 0) { out.push({ ...item, invalid: true, include: false, reason: 'riga non leggibile' }); return; }
+      const ts = m[0].includes('/') ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}` : `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}`;
+      const type = amount < 0 ? 'Uscita' : 'Entrata';
+      const cents = Math.round(Math.abs(amount) * 100) + (amount < 0 ? Math.round(fee * 100) : 0);
+      const key = `${ts}|${amount}|${item.note}`;
+      let h2 = 0; for (let i = 0; i < key.length; i++) h2 = (h2 * 31 + key.charCodeAt(i)) | 0;
+      const id = 'rev-' + (h2 >>> 0).toString(36) + '-' + ts.replace(/\D/g, '');
+      Object.assign(item, { id, ts, cents, type, cat: suggestCategory(state, item.note, type) || defaultCat(state, type) });
+      const st = norm(get('state')), cur = get('currency').toUpperCase(), tp = norm(get('type'));
+      if (!isValidTs(ts)) Object.assign(item, { invalid: true, include: false, reason: 'data non valida' });
+      else if (st && !['completed', 'completato', 'completata'].includes(st)) Object.assign(item, { include: false, reason: 'non completata' });
+      else if (cur && cur !== 'EUR') Object.assign(item, { include: false, reason: 'valuta ' + cur });
+      else if (SKIP_TYPES.includes(tp)) Object.assign(item, { include: false, reason: 'ricarica/cambio' });
+      else if (ids.has(id) || have.has(`${ts.slice(0, 10)}|${cents}|${norm(item.note).trim()}`)) Object.assign(item, { include: false, dup: true, reason: 'già presente' });
+      out.push(item);
+    });
+    return { ok: true, rows: out };
+  }
+  function defaultCat(state, type) {
+    const pref = type === 'Entrata' ? 'Altre entrate' : 'Altro';
+    const c = state.categories.find((x) => x.name === pref) || state.categories.find((x) => x.type === type);
+    return c ? c.name : pref;
   }
 
   /** Type of a category name; unknown categories count as Uscita (same rule as the Excel). */
@@ -202,6 +339,7 @@
     for (const r of rec) {
       if (!r || typeof r.id !== 'string' || typeof r.cat !== 'string' || !Number.isSafeInteger(r.cents) || r.cents <= 0 ||
           !Number.isInteger(r.day) || r.day < 1 || r.day > 31 || !/^\d{4}-\d{2}$/.test(r.from || '') ||
+          (r.until && !/^\d{4}-\d{2}$/.test(r.until)) ||
           (r.note != null && typeof r.note !== 'string')) {
         return { ok: false, error: 'Spesa ricorrente non valida nel backup' };
       }
@@ -209,7 +347,7 @@
     return {
       ok: true,
       state: {
-        recurring: rec.map((r) => ({ id: r.id, cat: r.cat, cents: r.cents, day: r.day, from: r.from, note: r.note || '' })),
+        recurring: rec.map((r) => ({ id: r.id, cat: r.cat, cents: r.cents, day: r.day, from: r.from, note: r.note || '', paused: !!r.paused, until: r.until || '' })),
         categories: obj.categories.map((c) => ({ name: c.name.trim(), type: c.type })),
         transactions: obj.transactions.map((t) => ({ id: t.id, ts: t.ts, cat: t.cat, note: t.note || '', cents: t.cents })),
       },
@@ -233,7 +371,8 @@
 
   const api = {
     MAX_CATEGORIES, DEFAULT_CATEGORIES, parseAmount, formatEuro, toLocalTs, isValidTs, excelSerial,
-    monthKey, shiftMonth, monthLabel, typeOf, daysInMonth, firstDueMonth, applyRecurring, monthSummary, validateCategoryName, validateBackup, toCsv, sortedDesc,
+    monthKey, shiftMonth, monthLabel, typeOf, daysInMonth, firstDueMonth, applyRecurring, nextDue, catColor, categoriesByUsage, searchTransactions,
+    suggestCategory, parseCsv, parseRevolut, shiftDay, monthSummary, validateCategoryName, validateBackup, toCsv, sortedDesc,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
