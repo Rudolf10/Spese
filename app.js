@@ -45,9 +45,10 @@
   let editingId = null;
   let viewMonth = C.monthKey(C.toLocalTs(new Date()));
 
-  function toast(msg, onUndo) {
+  function toast(msg, onUndo, ok) {
     const t = $('#toast'); t.hidden = false;
-    t.innerHTML = esc(msg) + (onUndo ? ' <button type="button" class="undo">Annulla</button>' : '');
+    t.classList.remove('pop'); void t.offsetWidth; t.classList.add('pop');
+    t.innerHTML = (ok ? '<svg class="ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>' : '') + esc(msg) + (onUndo ? ' <button type="button" class="undo">Annulla</button>' : '');
     if (onUndo) t.querySelector('.undo').addEventListener('click', () => { t.hidden = true; onUndo(); }, { once: true });
     clearTimeout(toast._h); toast._h = setTimeout(() => { t.hidden = true; }, onUndo ? 5000 : 2200);
   }
@@ -100,6 +101,8 @@
     $('#chips').insertAdjacentHTML('beforeend', `<div class="newcat"><input id="newcat" maxlength="30" placeholder="+ Nuova categoria ${curType === 'Entrata' ? 'di entrata' : 'di uscita'}" autocomplete="off" aria-label="Nuova categoria">
       <button type="button" id="newcat-add">Aggiungi</button></div>`);
     $('#cat-label').textContent = curCat || 'Categoria';
+    const dot = $('#cat-dot'); dot.hidden = !curCat;
+    if (curCat) dot.style.background = C.catColor(state.categories, curCat);
     $('#cat-toggle').classList.toggle('set', !!curCat);
   }
   // New category straight from the dropdown: created with the current type and selected.
@@ -119,6 +122,7 @@
   });
 
   function validateForm() {
+    fitAmount();
     const v = amountEl.value.trim() ? C.parseAmount(amountEl.value) : { ok: false, error: '' };
     const err = $('#amount-err');
     err.hidden = v.ok || !v.error; err.textContent = v.error || '';
@@ -126,7 +130,16 @@
     $('#save').disabled = !(v.ok && curCat && tsOk);
     return v;
   }
-  amountEl.addEventListener('input', validateForm);
+  // Size the amount field to its text so the euro sign stays next to the digits
+  // (CSS field-sizing is not available on every iOS version).
+  const measure = document.createElement('canvas').getContext('2d');
+  function fitAmount() {
+    const cs = getComputedStyle(amountEl);
+    measure.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const w = measure.measureText(amountEl.value || amountEl.placeholder).width;
+    amountEl.style.width = Math.ceil(w + 12) + 'px';
+  }
+  amountEl.addEventListener('input', () => { fitAmount(); validateForm(); });
   // Date row: Oggi / Ieri / Altra data (native calendar). The time is kept: now for new entries, original when editing.
   const dayKey = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return C.toLocalTs(d).slice(0, 10); };
   function setDay(day) {
@@ -178,7 +191,7 @@
     if (dup && !confirm(`Hai già registrato ${C.formatEuro(rec.cents)} in ${rec.cat} alle ${dup.ts.slice(11)}. Salvare di nuovo?`)) return;
     state.transactions.push({ id: newId(), ...rec });
     if (!persist()) { state.transactions.pop(); return; }
-    toast(`${rec.cat} · ${C.formatEuro(rec.cents)}`);
+    toast(`${rec.cat} · ${C.formatEuro(rec.cents)}`, null, true);
     const keepType = curType; resetForm(); setType(keepType);
   });
   $('#cancel-edit').addEventListener('click', () => { resetForm(); show('month'); });
@@ -201,8 +214,7 @@
     const li = e.target.closest('li[data-id]'); if (li) startEdit(li.dataset.id);
   });
 
-  // ---------- swipe: rows (left = delete, with undo) and tabs (left/right) ----------
-  const VIEWS = ['add', 'month', 'more'];
+  // ---------- swipe on rows: left = delete, with undo ----------
   const swipe = { x: 0, y: 0, t: 0, li: null, dir: null, justSwiped: false };
   function deleteWithUndo(id) {
     const i = state.transactions.findIndex((x) => x.id === id); if (i < 0) return;
@@ -225,7 +237,7 @@
   }, { passive: true });
   document.querySelector('main').addEventListener('touchend', (e) => {
     if (!swipe.t) return;
-    const p = e.changedTouches[0], dx = p.clientX - swipe.x, dy = p.clientY - swipe.y, fast = Date.now() - swipe.t < 700;
+    const dx = e.changedTouches[0].clientX - swipe.x;
     const li = swipe.li; swipe.t = 0;
     if (swipe.dir !== 'h') return;
     swipe.justSwiped = true; setTimeout(() => { swipe.justSwiped = false; }, 350);
@@ -233,13 +245,7 @@
       const sw = li.querySelector('.sw'); sw.style.transition = ''; li.classList.remove('arm');
       if (dx < -90) { sw.style.transform = 'translateX(-100%)'; setTimeout(() => deleteWithUndo(li.dataset.id), 180); }
       else { sw.style.transform = ''; setTimeout(() => li.classList.remove('swiping'), 200); }
-      if (dx < 0) return;
     }
-    const tag = (e.target.tagName || '').toLowerCase();
-    if (['input', 'select', 'textarea'].includes(tag) || Math.abs(dx) < 70 || Math.abs(dy) > 60 || !fast) return;
-    const cur = VIEWS.indexOf(document.querySelector('.view.active').id.replace('view-', ''));
-    const next = cur + (dx < 0 ? 1 : -1);
-    if (next >= 0 && next < VIEWS.length) show(VIEWS[next]);
   });
 
   // ---------- month ----------

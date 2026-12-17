@@ -1,4 +1,4 @@
-// Browser test for swipe, search, recurring edit/pause, inline category, Revolut import.
+// Browser test for row swipe, search, recurring edit/pause, inline category, Revolut import.
 // Usage: node tests/e2e_v7.js <baseUrl> <outDir>
 const { chromium } = require(require('child_process').execSync('npm root -g').toString().trim() + '/playwright');
 const assert = require('assert');
@@ -36,10 +36,9 @@ const fs = require('fs');
   await p.screenshot({ path: out + '/v7-tendina.png' });
   await p.click('#cat-toggle');
 
-  // tab swipe
-  await swipeEl('#view-add .amount', -150); assert.equal(await active(), 'view-month');
-  await swipeEl('#m-balance', -150); assert.equal(await active(), 'view-more');
-  await swipeEl('#exp-xlsx', 150); assert.equal(await active(), 'view-month');
+  // swiping between tabs is disabled: a horizontal swipe keeps the current view
+  await swipeEl('#view-add .amount', -150); assert.equal(await active(), 'view-add');
+  await p.click('.tabs [data-view=month]');
 
   // row swipe delete + undo
   const n0 = (await data()).transactions.length;

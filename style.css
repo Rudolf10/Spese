@@ -39,13 +39,19 @@ h2.sec, h2 { font-size:20px; font-weight:700; letter-spacing:-.01em; color:var(-
 .seg.small button.on { color:var(--ink); }
 
 /* ---------- add ---------- */
-.amount { display:block; margin:40px 0 8px; }
-.amount input { width:100%; text-align:center; font:600 68px/1.05 var(--round); letter-spacing:-.03em; color:var(--accent); font-variant-numeric:tabular-nums; }
+.amount { display:flex; align-items:baseline; justify-content:center; gap:6px; margin:11vh 0 8px; }
+.amount .cur { font:600 34px/1 var(--round); color:var(--accent); opacity:.55; }
+.amount input { width:4.2ch; min-width:0; max-width:80%; text-align:center; font:600 68px/1.05 var(--round); letter-spacing:-.03em; color:var(--accent); font-variant-numeric:tabular-nums; }
 .amount input::placeholder { color:var(--ink); opacity:.13; }
 .err { text-align:center; color:var(--neg); font-size:13px; margin:0; }
 .group { padding:0; margin-top:34px; overflow:hidden; }
 .catsel { display:flex; width:100%; justify-content:space-between; align-items:center; padding:0 16px; font-size:17px; color:var(--mute); min-height:56px; }
-.catsel.set { color:var(--accent); font-weight:600; }
+.catsel.set { color:var(--ink); font-weight:600; }
+.cs-l { display:flex; align-items:center; gap:12px; }
+.catsel .dot { width:12px; height:12px; border-radius:50%; margin:0 3px; }
+.catsel.set .ico { display:none; }
+.ico { width:20px; height:20px; flex:none; fill:none; stroke:var(--mute); stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.catsel svg.ico { transform:none !important; }
 .catsel svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:2.4; stroke-linecap:round; stroke-linejoin:round; transition:transform .2s; }
 .catsel[aria-expanded=true] svg { transform:rotate(180deg); }
 .catlist { border-top:1px solid var(--line); max-height:320px; overflow-y:auto; -webkit-overflow-scrolling:touch; }
@@ -56,12 +62,13 @@ h2.sec, h2 { font-size:20px; font-weight:700; letter-spacing:-.01em; color:var(-
 .newcat { display:flex; align-items:center; gap:10px; border-top:1px solid var(--line); padding:0 16px; }
 .newcat input { flex:1; min-height:50px; font-size:16px; }
 .newcat button { color:var(--accent); font-weight:600; font-size:15px; min-height:44px; }
-.meta { border-top:1px solid var(--line); padding:0 16px; }
+.meta { border-top:1px solid var(--line); padding:0 16px; display:flex; align-items:center; gap:12px; }
 .meta input { width:100%; min-height:56px; font-size:17px; }
 .when { display:flex; gap:8px; margin-top:12px; }
 .when button, .when .pick { flex:1; position:relative; display:flex; align-items:center; justify-content:center; min-height:46px;
   border-radius:999px; background:var(--card); box-shadow:var(--shadow); color:var(--mute); font-size:15px; font-weight:500; white-space:nowrap; overflow:hidden; }
-.when .on { background:var(--accent); color:#fff; font-weight:600; }
+.when .on { color:var(--ink); font-weight:600; box-shadow:inset 0 0 0 1.5px var(--ink); }
+.when .pick .ico { width:17px; height:17px; margin-right:6px; stroke:currentColor; }
 .when .pick { flex:1.4; cursor:pointer; }
 /* the native date input covers the label, so a tap opens the iOS calendar */
 .when .pick input { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; }
@@ -69,6 +76,10 @@ h2.sec, h2 { font-size:20px; font-weight:700; letter-spacing:-.01em; color:var(-
   box-shadow:0 8px 20px -8px var(--accent); }
 .primary:disabled { opacity:.25; box-shadow:none; }
 .primary:active:not(:disabled) { transform:scale(.98); }
+#save { position:fixed; left:0; right:0; margin:0 auto; width:calc(100% - 32px); max-width:508px; z-index:4;
+  bottom:calc(env(safe-area-inset-bottom) + 82px); }
+#save:disabled { opacity:1; background:color-mix(in srgb, var(--accent) 28%, var(--bg)); }
+#view-add { padding-bottom:84px; }
 .edit-actions { display:flex; justify-content:space-between; margin-top:10px; padding:0 8px; }
 .link { color:var(--mute); font-size:15px; min-height:44px; }
 .danger { color:var(--neg); }
@@ -185,7 +196,7 @@ h3::first-letter { text-transform:uppercase; }
 .tabs button { flex:1; color:var(--mute); font-size:11px; font-weight:500; padding:6px 0 5px; border-radius:999px; min-height:48px; transition:background .15s, color .15s; }
 .tabs svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2.2; stroke-linecap:round; display:block; margin:0 auto 2px; }
 .tabs button.on { color:var(--ink); background:var(--soft); font-weight:600; }
-.toast { position:fixed; left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 86px); background:color-mix(in srgb, var(--ink) 90%, transparent);
+.toast { position:fixed; left:50%; transform:translateX(-50%); top:calc(env(safe-area-inset-top) + 12px); background:color-mix(in srgb, var(--ink) 90%, transparent);
   -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px); color:var(--bg); padding:11px 18px; border-radius:999px; font-size:14px; font-weight:500; z-index:10; white-space:nowrap; box-shadow:0 8px 24px rgba(0,0,0,.18); }
 .toast .undo { color:var(--bg); font-weight:700; margin-left:10px; text-decoration:underline; padding:2px 4px; }
 .sheet { position:fixed; inset:0; z-index:20; background:rgba(0,0,0,.35); display:flex; align-items:flex-end; }
@@ -207,3 +218,12 @@ body.noscroll { overflow:hidden; }
 @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 input:focus-visible, select:focus-visible { outline:none; }
 @media (prefers-color-scheme: dark) { .seg button.on { background:#3a3a3c; } .tabs button.on { background:#3a3a3c; } }
+
+.toast { display:flex; align-items:center; gap:8px; }
+.toast[hidden] { display:none; }
+.toast .ok { width:20px; height:20px; fill:none; stroke:var(--pos); stroke-width:3; stroke-linecap:round; stroke-linejoin:round;
+  stroke-dasharray:24; stroke-dashoffset:24; animation:draw .35s .05s ease-out forwards; }
+.toast.pop { animation:pop .25s ease-out; }
+@keyframes draw { to { stroke-dashoffset:0; } }
+@keyframes pop { from { opacity:0; transform:translate(-50%, -8px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .toast.pop, .toast .ok { animation:none; stroke-dashoffset:0; } }
