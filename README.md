@@ -72,3 +72,10 @@ python3 tools/make_template.py "Expense Tracker.xlsx" template.js
 
 e incrementa `VERSION` in `sw.js`, altrimenti i telefoni continuano a usare la copia in cache.
 
+
+## Spese ricorrenti
+
+In **Altro → Ricorrenti**: nome, importo, categoria e giorno del mese. Il movimento viene registrato
+alle 9:00 del giorno scelto, la prima volta che apri l'app da quel giorno in poi (se non la apri per
+mesi, all'apertura recupera tutti i mesi mancanti). Il 29, 30 e 31 nei mesi corti diventano l'ultimo giorno.
+Eliminare una ricorrente non cancella i movimenti già registrati; un movimento ricorrente eliminato a mano non viene ricreato.

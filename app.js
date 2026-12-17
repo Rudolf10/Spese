@@ -21,11 +21,11 @@
         alert('Dati salvati non leggibili: ' + v.error + '. Ripristina un backup da Altro.');
       }
     } catch (e) { console.error(e); }
-    return { categories: C.DEFAULT_CATEGORIES.map((c) => ({ ...c })), transactions: [] };
+    return { categories: C.DEFAULT_CATEGORIES.map((c) => ({ ...c })), transactions: [], recurring: [] };
   }
   function persist() {
     try {
-      localStorage.setItem(STORE_KEY, JSON.stringify({ categories: state.categories, transactions: state.transactions }));
+      localStorage.setItem(STORE_KEY, JSON.stringify({ categories: state.categories, transactions: state.transactions, recurring: state.recurring }));
       return true;
     } catch (e) {
       alert('Salvataggio non riuscito (memoria piena?). Esporta un backup subito.');
@@ -158,7 +158,7 @@
   function txRow(t) {
     const inc = C.typeOf(state.categories, t.cat) === 'Entrata';
     return `<li data-id="${esc(t.id)}"><div><div>${esc(t.note || t.cat)}</div><small>${t.note ? esc(t.cat) + ' · ' : ''}${t.ts.slice(11)}</small></div>
-      <div class="amt ${inc ? 'pos' : ''}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></li>`;
+      <div class="amt ${inc ? 'pos' : 'neg'}">${C.formatEuro(inc ? t.cents : -t.cents, { sign: inc })}</div></li>`;
   }
   // One quiet line on top of the add screen: the month balance, tap to open the month.
   function renderPeek() {
@@ -172,11 +172,29 @@
   });
 
   // ---------- month ----------
+  // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
+  function renderChart() {
+    const ks = [5, 4, 3, 2, 1, 0].map((i) => C.shiftMonth(viewMonth, -i));
+    const ms = ks.map((k) => C.monthSummary(state, k));
+    const max = Math.max(1, ...ms.map((m) => Math.max(m.income, m.expense)));
+    const h = (v) => (v / max * 100).toFixed(1);
+    $('#m-chart').innerHTML = ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}" data-k="${k}"
+      aria-label="${C.monthLabel(k)}: entrate ${C.formatEuro(ms[i].income)}, uscite ${C.formatEuro(ms[i].expense)}">
+      <span class="bars"><i class="in" data-h="${h(ms[i].income)}"></i><i class="out" data-h="${h(ms[i].expense)}"></i></span>
+      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('');
+    $$('#m-chart i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
+  }
+  $('#m-chart').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    viewMonth = b.dataset.k; renderMonth();
+  });
+
   function renderMonth() {
     const s = C.monthSummary(state, viewMonth);
     $('#m-balance').textContent = C.formatEuro(s.balance);
     $('#m-balance').classList.toggle('neg', s.balance < 0);
-    $('#m-io').innerHTML = `<span>Entrate <b>${C.formatEuro(s.income)}</b></span><span>Uscite <b>${C.formatEuro(s.expense)}</b></span>`;
+    $('#m-io').innerHTML = `<span>Entrate <b class="pos">${C.formatEuro(s.income)}</b></span><span>Uscite <b class="neg">${C.formatEuro(s.expense)}</b></span>`;
+    renderChart();
     const out = s.byCategory.filter((c) => c.type === 'Uscita');
     const max = Math.max(1, ...out.map((c) => c.cents));
     $('#m-cats').innerHTML = out.map((c) =>
@@ -230,7 +248,7 @@
     await deliver(blob, `Movimenti ${stamp()}.csv`);
   });
   $('#exp-json').addEventListener('click', async () => {
-    const data = { app: 'spese', version: 1, exportedAt: new Date().toISOString(), categories: state.categories, transactions: state.transactions };
+    const data = { app: 'spese', version: 1, exportedAt: new Date().toISOString(), categories: state.categories, transactions: state.transactions, recurring: state.recurring };
     const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
     if (await deliver(blob, `Backup spese ${stamp()}.json`)) markExported();
   });
@@ -256,7 +274,53 @@
       <li><span>${esc(c.name)}<small>${c.type === 'Entrata' ? 'entrata' : ''}</small></span>
       <span class="acts"><button type="button" data-ren="${i}">Rinomina</button><button type="button" data-del="${i}" aria-label="Elimina ${esc(c.name)}">✕</button></span></li>`).join('');
     $('#cat-add').disabled = state.categories.length >= C.MAX_CATEGORIES;
+    renderRecurring();
   }
+
+  // ---------- recurring ----------
+  function renderRecurring() {
+    $('#rec-list').innerHTML = state.recurring.map((r, i) => {
+      const inc = C.typeOf(state.categories, r.cat) === 'Entrata';
+      return `<li><span>${esc(r.note || r.cat)}<small>${r.note ? esc(r.cat) + ' · ' : ''}giorno ${r.day}</small></span>
+        <span class="acts"><span class="${inc ? 'pos' : 'neg'} num">${C.formatEuro(inc ? r.cents : -r.cents, { sign: inc })}</span>
+        <button type="button" data-rdel="${i}" aria-label="Elimina ricorrente">✕</button></span></li>`;
+    }).join('');
+    const sel = $('#rec-cat').value;
+    $('#rec-cat').innerHTML = '<option value="">Categoria</option>' +
+      state.categories.map((c) => `<option${c.name === sel ? ' selected' : ''}>${esc(c.name)}</option>`).join('');
+    if (!$('#rec-day').options.length) {
+      $('#rec-day').innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">giorno ${i + 1}</option>`).join('');
+    }
+  }
+  $('#rec-add').addEventListener('click', () => {
+    const v = C.parseAmount($('#rec-amount').value);
+    if (!v.ok) { alert(v.error); return; }
+    const cat = $('#rec-cat').value; if (!cat) { alert('Scegli una categoria'); return; }
+    const day = +$('#rec-day').value;
+    const now = C.toLocalTs(new Date());
+    const r = { id: newId(), cat, cents: v.cents, day, from: C.firstDueMonth(day, now), note: $('#rec-note').value.trim().slice(0, 60) };
+    state.recurring.push(r);
+    const added = C.applyRecurring(state, now); // due today -> registered right away
+    if (!persist()) { state.recurring.pop(); return; }
+    $('#rec-note').value = ''; $('#rec-amount').value = '';
+    toast(added.length ? 'Ricorrente aggiunta e registrata oggi' : `Ricorrente aggiunta: dal ${C.monthLabel(r.from)}`);
+    renderMore();
+  });
+  $('#rec-list').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-rdel]'); if (!b) return;
+    const r = state.recurring[+b.dataset.rdel];
+    if (!confirm(`Eliminare la ricorrente ${r.note || r.cat}? I movimenti già registrati restano.`)) return;
+    state.recurring.splice(+b.dataset.rdel, 1); persist(); renderMore();
+  });
+  // Register what is due; runs at start and every time the app comes back to the foreground.
+  function runRecurring() {
+    const added = C.applyRecurring(state, C.toLocalTs(new Date()));
+    if (!added.length) return;
+    persist();
+    toast(added.length === 1 ? `Registrata: ${added[0].note || added[0].cat}` : `Registrate ${added.length} ricorrenti`);
+    render(document.querySelector('.view.active').id.replace('view-', ''));
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runRecurring(); });
 
   $('#cat-list').addEventListener('click', (e) => {
     const ren = e.target.closest('[data-ren]'), del = e.target.closest('[data-del]');
@@ -267,12 +331,14 @@
       const n = name.trim();
       state.categories[i].name = n;
       state.transactions.forEach((t) => { if (t.cat === old) t.cat = n; }); // rename everywhere
+      state.recurring.forEach((r) => { if (r.cat === old) r.cat = n; });
       persist(); renderMore();
     }
     if (del) {
       const i = +del.dataset.del, c = state.categories[i];
       const n = state.transactions.filter((t) => t.cat === c.name).length;
       if (n) { alert(`${c.name} è usata da ${n} movimenti: rinominala o sposta prima i movimenti.`); return; }
+      if (state.recurring.some((r) => r.cat === c.name)) { alert(`${c.name} è usata da una spesa ricorrente: eliminala prima.`); return; }
       if (state.categories.filter((x) => x.type === c.type).length === 1) { alert('Serve almeno una categoria per tipo.'); return; }
       if (!confirm(`Eliminare la categoria ${c.name}?`)) return;
       state.categories.splice(i, 1); persist(); renderMore();
@@ -299,4 +365,5 @@
   tsEl.value = C.toLocalTs(new Date());
   setType('Uscita');
   show('add');
+  runRecurring();
 })();

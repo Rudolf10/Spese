@@ -46,6 +46,7 @@
     <div class="monthnav"><button type="button" data-m="-1" aria-label="Mese precedente">‹</button><span class="mlabel"></span><button type="button" data-m="1" aria-label="Mese successivo">›</button></div>
     <div id="m-balance" class="balance"></div>
     <div id="m-io" class="io"></div>
+    <div id="m-chart" class="chart" aria-label="Entrate e uscite degli ultimi 6 mesi"></div>
     <div id="m-cats"></div>
     <div id="list"></div>
   </section>
@@ -60,6 +61,18 @@
       <li><label>Ripristina backup<input type="file" id="imp-json" accept=".json,application/json" hidden></label></li>
     </ul>
     <p class="hint" id="stats"></p>
+    <h2>Ricorrenti</h2>
+    <ul id="rec-list" class="menu"></ul>
+    <div class="recform">
+      <input id="rec-note" maxlength="60" placeholder="Nome, es. Affitto" aria-label="Nome della ricorrente">
+      <div class="recrow">
+        <input id="rec-amount" inputmode="decimal" placeholder="Importo €" aria-label="Importo">
+        <select id="rec-cat" aria-label="Categoria"></select>
+        <select id="rec-day" aria-label="Giorno del mese"></select>
+      </div>
+      <button type="button" id="rec-add" class="link">Aggiungi ricorrente</button>
+    </div>
+    <p class="hint">Registrate da sole il giorno scelto, appena apri l'app. Il 29, 30 e 31 nei mesi più corti diventano l'ultimo giorno del mese.</p>
     <h2>Categorie</h2>
     <ul id="cat-list" class="menu"></ul>
     <div class="addcat">

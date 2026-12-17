@@ -71,6 +71,22 @@ const assert = require('assert');
   // persistence across reload
   await page.reload();
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.length), 5);
+  // recurring: due today -> registered immediately; reload must not duplicate it
+  await page.click('.tabs [data-view="more"]');
+  await page.fill('#rec-note', 'Affitto');
+  await page.fill('#rec-amount', '650');
+  await page.selectOption('#rec-cat', 'Cointestato');
+  await page.selectOption('#rec-day', String(new Date().getDate()));
+  await page.click('#rec-add');
+  const recCount = () => page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.filter((t) => t.id.startsWith('rec-')).length);
+  assert.equal(await recCount(), 1);
+  await page.reload();
+  assert.equal(await recCount(), 1, 'no duplicate after reload');
+  await page.click('.tabs [data-view="more"]');
+  assert.match(await page.textContent('#rec-list'), /Affitto/);
+  await page.screenshot({ path: out + '/5-ricorrenti.png', fullPage: true });
+  await page.click('.tabs [data-view="month"]');
+  await page.screenshot({ path: out + '/6-mese-grafico.png', fullPage: true });
   console.log('totals:', totals.replace(/\s+/g, ' ').trim());
   console.log('kpi:', kpi.replace(/\s+/g, ' ').trim());
   console.log('dialogs:', dialogs);

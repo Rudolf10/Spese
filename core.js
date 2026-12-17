@@ -113,6 +113,40 @@
     return `${MONTHS[m - 1]} ${y}`;
   }
 
+  const daysInMonth = (key) => { const [y, m] = key.split('-').map(Number); return new Date(Date.UTC(y, m, 0)).getUTCDate(); };
+  /** Timestamp of a recurring item in a month: its day (clamped to the month length) at 09:00. */
+  const recurringTs = (r, key) => `${key}-${pad(Math.min(r.day, daysInMonth(key)))}T09:00`;
+  /** First month a new recurring item is due: this month if its day is today or later, otherwise next month. */
+  function firstDueMonth(day, nowTs) {
+    const key = monthKey(nowTs);
+    return Math.min(day, daysInMonth(key)) >= +nowTs.slice(8, 10) ? key : shiftMonth(key, 1);
+  }
+  /**
+   * Adds every occurrence that is due up to nowTs (inclusive, by day) and advances each item's
+   * `from` month. Mutates state, returns the added transactions. Ids are deterministic
+   * (rec-<id>-<YYYY-MM>), so running it twice never duplicates.
+   */
+  function applyRecurring(state, nowTs) {
+    const added = [];
+    const ids = new Set(state.transactions.map((t) => t.id));
+    const cur = monthKey(nowTs), today = nowTs.slice(0, 10);
+    for (const r of state.recurring || []) {
+      let k = r.from, guard = 0;
+      while (k <= cur && guard++ < 240) {
+        const ts = recurringTs(r, k);
+        if (ts.slice(0, 10) > today) break;
+        const id = `rec-${r.id}-${k}`;
+        if (!ids.has(id)) {
+          const t = { id, ts, cat: r.cat, note: r.note || '', cents: r.cents };
+          state.transactions.push(t); added.push(t); ids.add(id);
+        }
+        k = shiftMonth(k, 1);
+      }
+      r.from = k;
+    }
+    return added;
+  }
+
   /** Type of a category name; unknown categories count as Uscita (same rule as the Excel). */
   function typeOf(categories, name) {
     const c = categories.find((x) => x.name === name);
@@ -163,9 +197,19 @@
       }
       ids.add(t.id);
     }
+    const rec = obj.recurring == null ? [] : obj.recurring;
+    if (!Array.isArray(rec)) return { ok: false, error: 'Ricorrenti non valide nel backup' };
+    for (const r of rec) {
+      if (!r || typeof r.id !== 'string' || typeof r.cat !== 'string' || !Number.isSafeInteger(r.cents) || r.cents <= 0 ||
+          !Number.isInteger(r.day) || r.day < 1 || r.day > 31 || !/^\d{4}-\d{2}$/.test(r.from || '') ||
+          (r.note != null && typeof r.note !== 'string')) {
+        return { ok: false, error: 'Spesa ricorrente non valida nel backup' };
+      }
+    }
     return {
       ok: true,
       state: {
+        recurring: rec.map((r) => ({ id: r.id, cat: r.cat, cents: r.cents, day: r.day, from: r.from, note: r.note || '' })),
         categories: obj.categories.map((c) => ({ name: c.name.trim(), type: c.type })),
         transactions: obj.transactions.map((t) => ({ id: t.id, ts: t.ts, cat: t.cat, note: t.note || '', cents: t.cents })),
       },
@@ -189,7 +233,7 @@
 
   const api = {
     MAX_CATEGORIES, DEFAULT_CATEGORIES, parseAmount, formatEuro, toLocalTs, isValidTs, excelSerial,
-    monthKey, shiftMonth, monthLabel, typeOf, monthSummary, validateCategoryName, validateBackup, toCsv, sortedDesc,
+    monthKey, shiftMonth, monthLabel, typeOf, daysInMonth, firstDueMonth, applyRecurring, monthSummary, validateCategoryName, validateBackup, toCsv, sortedDesc,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(typeof self !== 'undefined' ? self : this);
