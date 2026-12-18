@@ -67,6 +67,7 @@
   function show(view) {
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
+    document.documentElement.classList.toggle('lock', view === 'add'); // add screen: fixed, no page scroll
     render(view);
     if (view === 'add') fitAmount();
     window.scrollTo(0, 0);
@@ -442,7 +443,8 @@
     $('#cat-list').innerHTML = state.categories.map((c, i) => `
       <li data-i="${i}"><button type="button" class="grip" aria-label="Trascina ${esc(c.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
       <span class="cname"><i class="dot" data-c="${C.catColor(state.categories, c.name)}"></i>${esc(c.name)}<small>${c.type === 'Entrata' ? 'entrata' : ''}</small></span>
-      <span class="acts"><button type="button" data-ren="${i}">Rinomina</button><button type="button" data-del="${i}" aria-label="Elimina ${esc(c.name)}">✕</button></span></li>`).join('');
+      <span class="acts edit"><button type="button" data-ren="${i}">Rinomina</button><button type="button" data-del="${i}" aria-label="Elimina ${esc(c.name)}">✕</button></span>
+      <span class="acts sort"><button type="button" data-up="${i}" aria-label="Sposta su ${esc(c.name)}"${i === 0 ? ' disabled' : ''}>▲</button><button type="button" data-down="${i}" aria-label="Sposta giù ${esc(c.name)}"${i === state.categories.length - 1 ? ' disabled' : ''}>▼</button></span></li>`).join('');
     $$('#cat-list .dot').forEach((d) => { d.style.background = d.dataset.c; });
     $('#cat-add').disabled = state.categories.length >= C.MAX_CATEGORIES;
     renderRecurring();
@@ -569,35 +571,69 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runRecurring(); });
 
-  // Drag to reorder categories: press the grip and move. Rows swap live as the finger
-  // passes a neighbour's midpoint; the new order is saved on release.
-  const drag = { li: null };
-  $('#cat-list').addEventListener('pointerdown', (e) => {
-    const grip = e.target.closest('.grip'); if (!grip) return;
-    e.preventDefault();
-    drag.li = grip.closest('li');
-    drag.li.classList.add('dragging');
-    grip.setPointerCapture(e.pointerId);
-  });
-  $('#cat-list').addEventListener('pointermove', (e) => {
-    const li = drag.li; if (!li) return;
-    const list = $('#cat-list');
-    const prev = li.previousElementSibling, next = li.nextElementSibling;
-    if (prev && e.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) list.insertBefore(li, prev);
-    else if (next && e.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) list.insertBefore(next, li);
-  });
-  function endDrag() {
-    const li = drag.li; if (!li) return;
-    drag.li = null; li.classList.remove('dragging');
-    const order = $$('#cat-list li').map((x) => +x.dataset.i);
+  // Reorder categories: "Ordina" switches the list into sorting mode, where each row can be
+  // dragged by its grip or moved with the arrows. Rows swap live as the finger passes a
+  // neighbour's midpoint; the order is saved on release.
+  let sorting = false;
+  function setSorting(on) {
+    sorting = on;
+    $('#cat-list').classList.toggle('sorting', on);
+    $('#cat-sort').textContent = on ? 'Fine' : 'Ordina';
+    $('#cat-sort').setAttribute('aria-pressed', String(on));
+    $('#cat-sort-hint').hidden = !on;
+  }
+  $('#cat-sort').addEventListener('click', () => setSorting(!sorting));
+  function saveOrder(order) {
     if (order.every((v, i) => v === i)) return;
     const before = state.categories;
     state.categories = order.map((i) => before[i]);
     if (!persist()) state.categories = before;
     renderMore(); renderChips();
   }
-  $('#cat-list').addEventListener('pointerup', endDrag);
-  $('#cat-list').addEventListener('pointercancel', endDrag);
+  const drag = { li: null };
+  function dragStart(grip) {
+    drag.li = grip.closest('li'); drag.li.classList.add('dragging');
+  }
+  function dragMove(y) {
+    const li = drag.li; if (!li) return;
+    const list = $('#cat-list');
+    const prev = li.previousElementSibling, next = li.nextElementSibling;
+    if (prev && y < prev.getBoundingClientRect().top + prev.offsetHeight / 2) list.insertBefore(li, prev);
+    else if (next && y > next.getBoundingClientRect().top + next.offsetHeight / 2) list.insertBefore(next, li);
+  }
+  function dragEnd() {
+    const li = drag.li; if (!li) return;
+    drag.li = null; li.classList.remove('dragging');
+    saveOrder($$('#cat-list li').map((x) => +x.dataset.i));
+  }
+  const list = $('#cat-list');
+  list.addEventListener('touchstart', (e) => {
+    const grip = e.target.closest('.grip'); if (!grip || e.touches.length !== 1) return;
+    e.preventDefault(); dragStart(grip);
+  }, { passive: false });
+  list.addEventListener('touchmove', (e) => {
+    if (!drag.li) return;
+    e.preventDefault(); dragMove(e.touches[0].clientY);
+  }, { passive: false });
+  list.addEventListener('touchend', dragEnd);
+  list.addEventListener('touchcancel', dragEnd);
+  list.addEventListener('mousedown', (e) => {
+    const grip = e.target.closest('.grip'); if (!grip) return;
+    e.preventDefault(); dragStart(grip);
+  });
+  document.addEventListener('mousemove', (e) => { if (drag.li) dragMove(e.clientY); });
+  document.addEventListener('mouseup', dragEnd);
+  list.addEventListener('click', (e) => {
+    const up = e.target.closest('[data-up]'), down = e.target.closest('[data-down]');
+    if (!up && !down) return;
+    const i = +(up || down).dataset[up ? 'up' : 'down'];
+    const order = C.moveItem(state.categories.map((_, k) => k), i, up ? i - 1 : i + 1);
+    saveOrder(order);
+    // keep the moved row's arrow under the finger for repeated taps
+    const j = up ? i - 1 : i + 1;
+    const btn = $(`#cat-list [data-${up ? 'up' : 'down'}="${j}"]`);
+    if (btn && !btn.disabled) btn.focus({ preventScroll: true });
+  });
 
   $('#cat-list').addEventListener('click', (e) => {
     const ren = e.target.closest('[data-ren]'), del = e.target.closest('[data-del]');

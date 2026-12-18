@@ -109,7 +109,8 @@
       </div>
     </div>
     <p class="hint">Inserite all'inizio di ogni mese (all'apertura dell'app) con la data del giorno scelto. Se crei una ricorrente con un giorno già passato, parte dal mese prossimo. Il 29, 30 e 31 nei mesi più corti diventano l'ultimo giorno del mese.</p>
-    <h2 class="sec">Categorie</h2>
+    <div class="sechead"><h2 class="sec">Categorie</h2><button type="button" id="cat-sort" class="sortbtn" aria-pressed="false">Ordina</button></div>
+    <p id="cat-sort-hint" class="hint" hidden>Trascina ≡ oppure usa le frecce. Tocca Fine quando hai finito.</p>
     <ul id="cat-list" class="menu"></ul>
     <div class="addcat card">
       <input id="cat-new" maxlength="30" placeholder="Nuova categoria" aria-label="Nuova categoria">

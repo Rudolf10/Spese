@@ -13,6 +13,8 @@ const assert = require('assert/strict');
   const data = () => p.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')));
 
   await p.click('.tabs [data-view=more]'); await p.waitForTimeout(300);
+  assert.equal(await p.isVisible('#cat-list li:nth-child(1) .grip'), false, 'grip hidden until Ordina');
+  await p.click('#cat-sort');
   const names0 = await p.$$eval('#cat-list .cname', (els) => els.map((e) => e.textContent.trim()));
   const colorBefore = await p.$eval('#cat-list li:nth-child(1) .dot', (d) => d.dataset.c);
 
@@ -39,6 +41,15 @@ const assert = require('assert/strict');
   const chips = await p.$$eval('#chips .chip', (els) => els.map((e) => e.textContent.trim()));
   assert.deepEqual(chips.slice(0, 3), [names0[1], names0[2], names0[0]]);
 
+  // arrows: move the (new) first row down one place
+  await p.click('.tabs [data-view=more]');
+  await p.click('#cat-list li:nth-child(1) [data-down]');
+  const names2 = (await data()).categories.map((c) => c.name);
+  assert.deepEqual(names2.slice(0, 3), [names0[2], names0[1], names0[0]], 'arrow down');
+  await p.click('#cat-list li:nth-child(2) [data-up]');
+  assert.deepEqual((await data()).categories.map((c) => c.name).slice(0, 3), [names0[1], names0[2], names0[0]], 'arrow up');
+  await p.click('#cat-sort');
+  assert.equal(await p.isVisible('#cat-list li:nth-child(1) [data-ren]'), true, 'rename back after Fine');
   // a plain tap on a row (not the grip) does not reorder
   await p.click('.tabs [data-view=more]'); await p.click('#cat-list li:nth-child(1) .cname');
   assert.deepEqual((await data()).categories.map((c) => c.name).slice(0, 3), saved.slice(0, 3));

@@ -297,7 +297,7 @@ html, body { font-size:17px; }
 #view-add .when button, #view-add .when .pick { min-height:46px; font-size:17px; }
 .when .pick .ico { width:19px; height:19px; }
 #save { min-height:62px; font-size:19px; bottom:calc(env(safe-area-inset-bottom) + 90px); }
-#view-add.active { padding-bottom:56px; min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 134px); }
+#view-add.active { padding-bottom:50px; min-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 134px); }
 /* tab bar */
 main { padding-bottom:calc(env(safe-area-inset-bottom) + 118px); }
 .tabs { width:min(360px, calc(100% - 32px)); padding:7px; }
@@ -346,3 +346,24 @@ h3 { font-size:15px; }
 .chart .col.cur { background:var(--soft); }
 .chart .col:active { transform:scale(.97); }
 .chint { margin:8px 0 0; text-align:center; font-size:13px; color:var(--mute); }
+
+/* categories: sorting mode */
+.sechead { display:flex; align-items:baseline; justify-content:space-between; }
+.sortbtn { color:var(--accent); font-weight:600; font-size:17px; min-height:44px; padding:0 4px; margin-top:32px; }
+body .sortbtn { color:var(--ink); }
+#cat-list .grip, #cat-list .acts.sort { display:none; }
+#cat-list.sorting .grip { display:flex; }
+#cat-list.sorting .acts.sort { display:flex; gap:4px; }
+#cat-list.sorting .acts.edit { display:none; }
+#cat-list .acts.sort button { width:40px; min-height:40px; border-radius:10px; background:var(--soft); color:var(--ink); font-size:13px; }
+#cat-list .acts.sort button:disabled { opacity:.3; }
+#cat-list.sorting li { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+
+/* add screen is static: the page does not scroll or bounce; if the content is taller than the
+   screen (small phones, open category list) only the view scrolls inside. */
+html.lock, html.lock body { height:100%; overflow:hidden; overscroll-behavior:none; }
+html.lock main { height:100vh; height:100dvh; }
+html.lock #view-add.active { height:100%; min-height:0; overflow-y:auto; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; }
+html.lock main { padding-bottom:calc(env(safe-area-inset-bottom) + 118px); }
+#view-add .catlist { max-height:min(320px, 36vh); }
+#amount-view.empty { padding:0; text-align:inherit; } /* not the list ".empty" placeholder */
