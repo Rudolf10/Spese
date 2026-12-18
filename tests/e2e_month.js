@@ -48,6 +48,14 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
   // arrows still work and the window slides only when needed
   await p.click('.arrows [data-m="1"]'); await p.waitForTimeout(150);
   assert.deepEqual(await keys(), k0);
+  // switching back to Aggiungi: the pinned Salva button must not jump during the fade-in
+  const ys = await p.evaluate(async () => {
+    document.querySelector('.tabs [data-view=add]').click();
+    const out = [];
+    for (let i = 0; i < 10; i++) { out.push(Math.round(document.querySelector('#save').getBoundingClientRect().top)); await new Promise((r) => setTimeout(r, 25)); }
+    return out;
+  });
+  assert.equal(new Set(ys).size, 1, 'Salva stays put: ' + ys.join(','));
   console.log('errors', errors); assert.deepEqual(errors, []);
   console.log('E2E month OK');
   await browser.close();
