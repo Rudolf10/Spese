@@ -274,10 +274,10 @@ input:focus-visible, select:focus-visible { outline:none; }
 :root { --bg:#f4efe7; --card:#fffdf9; --ink:#2b2620; --mute:#8c8172; --soft:#e9e1d3; --line:rgba(80,60,30,.13);
   --pos:#3f8a57; --neg:#c9573e; --shadow:0 1px 2px rgba(60,40,10,.05), 0 8px 24px rgba(60,40,10,.06); }
 @media (prefers-color-scheme: dark) {
-  :root { --bg:#16130f; --card:#221e18; --ink:#f3ece1; --mute:#a39886; --soft:#302a22; --line:rgba(210,190,160,.16);
+  :root { --bg:#2b261f; --card:#38322a; --ink:#f6efe4; --mute:#b3a893; --soft:#463f35; --line:rgba(220,200,170,.18);
     --pos:#5ccf86; --neg:#f07a5e; --shadow:none; }
-  .seg button.on, .tabs button.on, #view-add .when .on { background:#3d362c; }
-  #view-add .group .ico { background:#4a4237; }
+  .seg button.on, .tabs button.on, #view-add .when .on { background:#5a5145; }
+  #view-add .group .ico { background:#62584b; }
 }
 #view-add .group .ico { background:#a89c8a; }
 html, body { font-size:17px; }
