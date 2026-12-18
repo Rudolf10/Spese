@@ -346,6 +346,7 @@
   });
 
   function renderMonth() {
+    $$('.mlabel').forEach((el) => { el.textContent = C.monthLabel(viewMonth); });
     const s = C.monthSummary(state, viewMonth);
     $('#m-balance').textContent = C.formatEuro(s.balance);
     $('#m-balance').classList.toggle('neg', s.balance < 0);

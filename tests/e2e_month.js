@@ -40,6 +40,9 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
   assert.match(await p.textContent('#m-balance'), /42,50/, 'balance of the tapped month');
   assert.match(await p.textContent('#list'), /Due mesi fa/, 'list of the tapped month');
   assert.equal(await p.getAttribute(`#m-chart [data-k="${prev2}"]`, 'class'), 'col cur');
+  const title = (await p.textContent('.mlabel')).toLowerCase();
+  const want = new Date(prev2 + '-15').toLocaleDateString('it-IT', { month: 'long' });
+  assert.ok(title.includes(want), `title ${title} shows ${want}`);
   await p.screenshot({ path: out + '/trend-select.png' });
 
   // arrows still work and the window slides only when needed
