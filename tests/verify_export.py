@@ -17,7 +17,7 @@ def check(cond, msg):
 check(zipfile.ZipFile(src).testzip() is None, "zip CRCs valid")
 wb = load_workbook(src)
 T, K = wb["Transazioni"], wb["Categorie"]
-check([c.value for c in T[1]] == ["Data", "Categoria", "Note", "Valore"], "Transazioni header intact")
+check([c.value for c in T[1]][:4] == ["Data", "Categoria", "Note", "Valore"], "Transazioni header intact")
 check(T.max_row == len(state["transactions"]) + 1, f"Transazioni rows = {T.max_row - 1}")
 check(isinstance(T["A2"].value, dt.datetime) and T["A2"].number_format == "dd/mm/yyyy hh:mm", f"A2 is a date: {T['A2'].value!r}")
 check(isinstance(T["D2"].value, (int, float)), f"D2 is numeric: {T['D2'].value!r}")

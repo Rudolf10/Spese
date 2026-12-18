@@ -6,9 +6,21 @@
   'use strict';
   const Core = root.Core || (typeof require !== 'undefined' ? require('./core.js') : null);
 
-  const SHEET_TX = 'xl/worksheets/sheet2.xml';  // Transazioni
-  const SHEET_CAT = 'xl/worksheets/sheet3.xml'; // Categorie
   const CAT_ROWS = 20;                          // Categorie!A2:A21
+  // Helper column E of Transazioni, used by the "Categoria" sheet (top 10 movements).
+  const HELPER = (r) => `IF(AND($B${r}=Categoria!$C$4,$A${r}>=Categoria!$C$6,$A${r}<Categoria!$C$7),ABS($D${r})+ROW()/1000000000,0)`;
+
+  /** Path of a worksheet part by sheet name, read from workbook.xml and its rels. */
+  function sheetPath(template, name) {
+    const wb = template['xl/workbook.xml'] || '', rels = template['xl/_rels/workbook.xml.rels'] || '';
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const sm = new RegExp(`<sheet [^>]*name="${esc}"[^>]*r:id="(rId\\d+)"`).exec(wb);
+    if (!sm) throw new Error(`Modello Excel inatteso: foglio ${name} mancante`);
+    const rm = new RegExp(`<Relationship [^>]*Target="/?(?:xl/)?([^"]+)"[^>]*Id="${sm[1]}"`).exec(rels) ||
+      new RegExp(`<Relationship [^>]*Id="${sm[1]}"[^>]*Target="/?(?:xl/)?([^"]+)"`).exec(rels);
+    if (!rm) throw new Error(`Modello Excel inatteso: percorso del foglio ${name} mancante`);
+    return 'xl/' + rm[1];
+  }
 
   // Strip characters that are illegal in XML 1.0, then escape.
   function xmlText(s) {
@@ -39,15 +51,17 @@
   function buildTransazioni(xml, transactions) {
     const header = rowXml(xml, 1);
     const sA = styleOf(xml, 'A2'), sB = styleOf(xml, 'B2'), sC = styleOf(xml, 'C2'), sD = styleOf(xml, 'D2');
+    const sE = /<c r="E2" s="(\d+)"/.exec(xml); // present only in templates with the helper column (v3)
     const rows = [header];
     Core.sortedDesc(transactions).forEach((t, i) => {
       const r = i + 2;
       // Round to minutes to avoid floating noise in the serial number.
       const serial = Math.round(Core.excelSerial(t.ts) * 1440) / 1440;
       rows.push(`<row r="${r}">` + numCell(`A${r}`, sA, serial) + strCell(`B${r}`, sB, t.cat) +
-        strCell(`C${r}`, sC, t.note || '') + numCell(`D${r}`, sD, (t.cents / 100).toFixed(2)) + '</row>');
+        strCell(`C${r}`, sC, t.note || '') + numCell(`D${r}`, sD, (t.cents / 100).toFixed(2)) +
+        (sE ? `<c r="E${r}" s="${sE[1]}"><f>${xmlText(HELPER(r))}</f></c>` : '') + '</row>');
     });
-    return replaceSheetData(xml, rows, `D${Math.max(2, transactions.length + 1)}`);
+    return replaceSheetData(xml, rows, `${sE ? 'E' : 'D'}${Math.max(2, transactions.length + 1)}`);
   }
 
   function buildCategorie(xml, categories) {
@@ -115,6 +129,8 @@
 
   /** template: {path: xmlString}; state: {categories, transactions} -> Uint8Array (.xlsx) */
   function buildWorkbook(template, state) {
+    if (!template || !template['xl/workbook.xml']) throw new Error('Modello Excel mancante o non valido');
+    const SHEET_TX = sheetPath(template, 'Transazioni'), SHEET_CAT = sheetPath(template, 'Categorie');
     if (!template[SHEET_TX] || !template[SHEET_CAT]) throw new Error('Modello Excel mancante o non valido');
     const files = Object.assign({}, template);
     files[SHEET_TX] = buildTransazioni(template[SHEET_TX], state.transactions);
@@ -125,6 +141,6 @@
     return zipStore(names.map((name) => ({ name, data: enc.encode(files[name]) })));
   }
 
-  const api = { buildWorkbook, buildTransazioni, buildCategorie, zipStore, crc32, xmlText };
+  const api = { buildWorkbook, sheetPath, buildTransazioni, buildCategorie, zipStore, crc32, xmlText };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.XlsxExport = api;
 })(typeof self !== 'undefined' ? self : this);

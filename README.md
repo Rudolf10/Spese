@@ -21,6 +21,24 @@ Mensile) generato dallo stesso modello `Expense Tracker.xlsx` (v2).
 | `tools/make_template.py` | Rigenera `template.js` da un nuovo modello Excel |
 | `tests/` | Test unitari, verifica dell'export con ricalcolo LibreOffice, test nel browser |
 
+## Il file Excel esportato (modello v3)
+
+Il file si apre in Numbers (Mac e iPhone) ed Excel. Contiene sempre **tutti** i movimenti: le correzioni si fanno nell'app
+e si riesporta. Le celle gialle sono le uniche da cambiare.
+
+| Foglio | Cosa mostra |
+|---|---|
+| Cruscotto | Il mese scelto a colpo d'occhio (invariato rispetto alla v2) |
+| Mese | Mese scelto vs mese prima, stesso mese anno prima e media dei 12 mesi precedenti, totale e per categoria |
+| Anno | Matrice 12 mesi × categorie dell'anno scelto, totali, media mensile, quota uscite |
+| Confronto anni | Anno scelto vs anno precedente per categoria; per l'anno in corso confronta lo stesso periodo |
+| Categoria | Una categoria nel dettaglio: 12 mesi, n. movimenti, importo medio, 10 movimenti più grandi |
+| Transazioni, Categorie | Dati scritti dall'app (la colonna E di Transazioni è un calcolo di supporto) |
+| Analisi, Mensile, Leggimi | Calcoli di supporto del Cruscotto e istruzioni |
+
+Il modello si genera con `foglio-spese/v3-analisi-dettagliata/build_foglio_spese_v3.py`. `xlsx-export.js` trova i fogli
+Transazioni e Categorie per nome, quindi l'ordine dei fogli nel modello si può cambiare.
+
 ## Regole sui dati (uguali al foglio v2)
 
 - L'importo si scrive **senza segno**; entrata o uscita lo decide la categoria (`Tipo` in Categorie).
@@ -59,12 +77,13 @@ Su un account gratuito GitHub Pages richiede un repository pubblico: il codice �
 node --test tests/*.test.js                       # logica (Node 18+)
 node tests/export_sample.js /tmp/s.xlsx /tmp/s.json
 python3 tests/verify_export.py /tmp/s.xlsx /tmp/s.json /tmp/calc   # richiede openpyxl e LibreOffice
+python3 tests/verify_v3.py /tmp/s.xlsx /tmp/calc/s.xlsx            # fogli Mese, Anno, Confronto anni, Categoria
 python3 -m http.server 8765 &  node tests/e2e.js http://127.0.0.1:8765/ /tmp/e2e   # richiede Playwright + Chrome
 ```
 
 ## Aggiornare il modello Excel
 
-Se modifichi `build_foglio_spese_v2.py`, rigenera il modello vuoto e poi:
+Se modifichi `build_foglio_spese_v3.py`, rigenera il modello vuoto e poi:
 
 ```bash
 python3 tools/make_template.py "Expense Tracker.xlsx" template.js
