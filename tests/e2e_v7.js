@@ -30,9 +30,9 @@ const fs = require('fs');
   assert.equal(await p.textContent('#cat-label'), 'Caffè');
   await p.click('#save');
   assert.ok((await data()).categories.some((c) => c.name === 'Caffè' && c.type === 'Uscita'));
-  // usage order: Caffè used once -> first in the list
+  // manual order: a new category goes to the end of its list
   await p.fill('#amount', '3'); await p.click('#cat-toggle');
-  assert.equal(await p.textContent('#chips .chip:first-child'), 'Caffè');
+  assert.equal(await p.textContent('#chips .chip:last-of-type'), 'Caffè');
   await p.screenshot({ path: out + '/v7-tendina.png' });
   await p.click('#cat-toggle');
 

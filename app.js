@@ -36,6 +36,13 @@
   const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 
   let state = load();
+  if (!meta.fuelSplit) {
+    const r = C.splitFuelCategories(state, C.MAX_CATEGORIES);
+    if (r.changed) persist();
+    if (r.full) setTimeout(() => alert('Benzina in / Benzina out: non c\'è posto (max ' + C.MAX_CATEGORIES + ' categorie). Eliminane una e aggiungile da Altro.'), 500);
+    meta.fuelSplit = true; saveMeta();
+  }
+  C.assignColors(state.categories);
   // Ask the browser not to evict our storage (best effort; iOS home-screen apps are already exempt from the 7-day purge).
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
@@ -94,7 +101,8 @@
   }
   $('#cat-toggle').addEventListener('click', () => toggleCats($('#chips').hidden));
   function renderChips() {
-    const cats = C.categoriesByUsage(state, curType, C.toLocalTs(new Date()));
+    // the user's own order (set by dragging in Altro > Categorie)
+    const cats = C.categoriesOfType(state.categories, curType);
     // keep a category that no longer exists visible while editing an old movement
     if (curCat && !state.categories.some((c) => c.name === curCat)) cats.push({ name: curCat, type: curType });
     $('#chips').innerHTML = cats.map((c) =>
@@ -112,7 +120,7 @@
     const name = $('#newcat').value;
     const err = C.validateCategoryName(name, state.categories, -1); if (err) { alert(err); return; }
     if (state.categories.length >= C.MAX_CATEGORIES) { alert(`Massimo ${C.MAX_CATEGORIES} categorie (limite del foglio Excel).`); return; }
-    state.categories.push({ name: name.trim(), type: curType });
+    state.categories.push({ name: name.trim(), type: curType }); C.assignColors(state.categories);
     if (!persist()) { state.categories.pop(); return; }
     curCat = name.trim(); renderChips(); toggleCats(false); validateForm(); toast(`Categoria ${curCat} creata`);
   }
@@ -311,19 +319,27 @@
     $$('#m-chart .d i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
   }
   // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
+  let trendEnd = null;
   function renderTrendChart() {
-    const ks = [5, 4, 3, 2, 1, 0].map((i) => C.shiftMonth(viewMonth, -i));
+    // The 6-month window stays put while you tap its bars; it only slides when the
+    // selected month (changed with the arrows) falls outside it.
+    if (!trendEnd) trendEnd = C.monthKey(C.toLocalTs(new Date()));
+    if (viewMonth > trendEnd) trendEnd = viewMonth;
+    if (viewMonth < C.shiftMonth(trendEnd, -5)) trendEnd = C.shiftMonth(viewMonth, 5);
+    const ks = [5, 4, 3, 2, 1, 0].map((i) => C.shiftMonth(trendEnd, -i));
     const ms = ks.map((k) => C.monthSummary(state, k));
     const max = Math.max(1, ...ms.map((m) => Math.max(m.income, m.expense)));
     const h = (v) => (v / max * 100).toFixed(1);
     $('#m-chart').innerHTML = '<div class="chart">' + ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}" data-k="${k}"
       aria-label="${C.monthLabel(k)}: entrate ${C.formatEuro(ms[i].income)}, uscite ${C.formatEuro(ms[i].expense)}">
       <span class="bars"><i class="in" data-h="${h(ms[i].income)}"></i><i class="out" data-h="${h(ms[i].expense)}"></i></span>
-      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('') + '</div>';
+      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('') + '</div>' +
+      '<p class="chint">Tocca un mese per vederne saldo e movimenti</p>';
     $$('#m-chart i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
   }
   $('#m-chart').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
+    if (b.dataset.k === viewMonth) return;
     viewMonth = b.dataset.k; renderMonth();
   });
 
@@ -421,8 +437,10 @@
     $('#stats').textContent = `${state.transactions.length} movimenti su questo iPhone` +
       (meta.lastExport ? ` · ultimo export ${new Date(meta.lastExport).toLocaleDateString('it-IT')}` : '');
     $('#cat-list').innerHTML = state.categories.map((c, i) => `
-      <li><span>${esc(c.name)}<small>${c.type === 'Entrata' ? 'entrata' : ''}</small></span>
+      <li data-i="${i}"><button type="button" class="grip" aria-label="Trascina ${esc(c.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14M5 12h14M5 16h14"/></svg></button>
+      <span class="cname"><i class="dot" data-c="${C.catColor(state.categories, c.name)}"></i>${esc(c.name)}<small>${c.type === 'Entrata' ? 'entrata' : ''}</small></span>
       <span class="acts"><button type="button" data-ren="${i}">Rinomina</button><button type="button" data-del="${i}" aria-label="Elimina ${esc(c.name)}">✕</button></span></li>`).join('');
+    $$('#cat-list .dot').forEach((d) => { d.style.background = d.dataset.c; });
     $('#cat-add').disabled = state.categories.length >= C.MAX_CATEGORIES;
     renderRecurring();
   }
@@ -548,6 +566,36 @@
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') runRecurring(); });
 
+  // Drag to reorder categories: press the grip and move. Rows swap live as the finger
+  // passes a neighbour's midpoint; the new order is saved on release.
+  const drag = { li: null };
+  $('#cat-list').addEventListener('pointerdown', (e) => {
+    const grip = e.target.closest('.grip'); if (!grip) return;
+    e.preventDefault();
+    drag.li = grip.closest('li');
+    drag.li.classList.add('dragging');
+    grip.setPointerCapture(e.pointerId);
+  });
+  $('#cat-list').addEventListener('pointermove', (e) => {
+    const li = drag.li; if (!li) return;
+    const list = $('#cat-list');
+    const prev = li.previousElementSibling, next = li.nextElementSibling;
+    if (prev && e.clientY < prev.getBoundingClientRect().top + prev.offsetHeight / 2) list.insertBefore(li, prev);
+    else if (next && e.clientY > next.getBoundingClientRect().top + next.offsetHeight / 2) list.insertBefore(next, li);
+  });
+  function endDrag() {
+    const li = drag.li; if (!li) return;
+    drag.li = null; li.classList.remove('dragging');
+    const order = $$('#cat-list li').map((x) => +x.dataset.i);
+    if (order.every((v, i) => v === i)) return;
+    const before = state.categories;
+    state.categories = order.map((i) => before[i]);
+    if (!persist()) state.categories = before;
+    renderMore(); renderChips();
+  }
+  $('#cat-list').addEventListener('pointerup', endDrag);
+  $('#cat-list').addEventListener('pointercancel', endDrag);
+
   $('#cat-list').addEventListener('click', (e) => {
     const ren = e.target.closest('[data-ren]'), del = e.target.closest('[data-del]');
     if (ren) {
@@ -574,7 +622,7 @@
     const name = $('#cat-new').value;
     const err = C.validateCategoryName(name, state.categories, -1); if (err) { alert(err); return; }
     if (state.categories.length >= C.MAX_CATEGORIES) { alert(`Massimo ${C.MAX_CATEGORIES} categorie (limite del foglio Excel).`); return; }
-    state.categories.push({ name: name.trim(), type: $('#cat-new-type').value });
+    state.categories.push({ name: name.trim(), type: $('#cat-new-type').value }); C.assignColors(state.categories);
     $('#cat-new').value = ''; persist(); renderMore();
   });
   $('#wipe').addEventListener('click', () => {

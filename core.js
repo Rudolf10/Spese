@@ -157,9 +157,34 @@
   // ---------- categories: colour and usage ----------
   const CAT_COLORS = ['#d64545', '#e8833a', '#d9b310', '#3f8fd2', '#8a63c9', '#2aa198', '#c2417f', '#6b8e23',
     '#b5651d', '#5f7fbf', '#9c6ade', '#e0a800', '#1f9d55', '#17a2b8', '#7a8b99', '#ff7f50', '#8b4513', '#4682b4', '#c71585', '#556b2f'];
+  // A category keeps its colour when the list is reordered: the colour is stored on
+  // the category (assigned once from the palette), the index is only a fallback.
   function catColor(categories, name) {
     const i = categories.findIndex((c) => c.name === name);
-    return i < 0 ? '#9aa0a8' : CAT_COLORS[i % CAT_COLORS.length];
+    if (i < 0) return '#9aa0a8';
+    return categories[i].color || CAT_COLORS[i % CAT_COLORS.length];
+  }
+  /** Give every category without a colour one: its index colour, or the first unused one. Mutates. */
+  function assignColors(categories) {
+    categories.forEach((c, i) => {
+      if (c.color) return;
+      const used = new Set(categories.map((x) => x.color).filter(Boolean));
+      const byIndex = CAT_COLORS[i % CAT_COLORS.length];
+      c.color = !used.has(byIndex) ? byIndex : (CAT_COLORS.find((x) => !used.has(x)) || byIndex);
+    });
+    return categories;
+  }
+  /** Return a new array with the item at `from` moved to index `to` (clamped). */
+  function moveItem(list, from, to) {
+    const out = list.slice();
+    if (from < 0 || from >= out.length) return out;
+    const [x] = out.splice(from, 1);
+    out.splice(Math.max(0, Math.min(to, out.length)), 0, x);
+    return out;
+  }
+  /** Categories of a type in the user's own order. */
+  function categoriesOfType(categories, type) {
+    return categories.filter((c) => c.type === type);
   }
   /** Categories of a type, most used in the last 90 days first (ties keep the user's order). */
   function categoriesByUsage(state, type, nowTs) {
@@ -315,6 +340,35 @@
     return null;
   }
 
+  /**
+   * One-off change asked by the user: track fuel spent and fuel refunded separately.
+   * "Benzina" (expense) becomes "Benzina out" everywhere, and "Benzina in" (income) is added
+   * right after it. Mutates state; returns {changed, full} (full = no room for a new category).
+   */
+  function splitFuelCategories(state, max) {
+    const find = (n) => state.categories.findIndex((c) => c.name.toLowerCase() === n.toLowerCase());
+    let changed = false, full = false;
+    let out = find('Benzina out');
+    const old = find('Benzina');
+    if (out < 0 && old >= 0 && state.categories[old].type === 'Uscita') {
+      state.categories[old].name = 'Benzina out';
+      state.transactions.forEach((t) => { if (t.cat === 'Benzina') t.cat = 'Benzina out'; });
+      state.recurring.forEach((r) => { if (r.cat === 'Benzina') r.cat = 'Benzina out'; });
+      out = old; changed = true;
+    }
+    if (out < 0) {
+      if (state.categories.length < max) { state.categories.push({ name: 'Benzina out', type: 'Uscita' }); out = state.categories.length - 1; changed = true; }
+      else full = true;
+    }
+    if (find('Benzina in') < 0) {
+      if (state.categories.length < max) {
+        state.categories.splice(out >= 0 ? out + 1 : state.categories.length, 0, { name: 'Benzina in', type: 'Entrata' });
+        changed = true;
+      } else full = true;
+    }
+    return { changed, full };
+  }
+
   /** Validate a parsed backup object. Returns {ok, state} or {ok:false, error}. */
   function validateBackup(obj) {
     if (!obj || typeof obj !== 'object') return { ok: false, error: 'File non valido' };
@@ -348,7 +402,8 @@
       ok: true,
       state: {
         recurring: rec.map((r) => ({ id: r.id, cat: r.cat, cents: r.cents, day: r.day, from: r.from, note: r.note || '', paused: !!r.paused, until: r.until || '' })),
-        categories: obj.categories.map((c) => ({ name: c.name.trim(), type: c.type })),
+        categories: obj.categories.map((c) => ({ name: c.name.trim(), type: c.type,
+          ...(typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? { color: c.color } : {}) })),
         transactions: obj.transactions.map((t) => ({ id: t.id, ts: t.ts, cat: t.cat, note: t.note || '', cents: t.cents })),
       },
     };
@@ -371,7 +426,7 @@
 
   const api = {
     MAX_CATEGORIES, DEFAULT_CATEGORIES, parseAmount, formatEuro, toLocalTs, isValidTs, excelSerial,
-    monthKey, shiftMonth, monthLabel, typeOf, daysInMonth, firstDueMonth, applyRecurring, nextDue, catColor, categoriesByUsage, searchTransactions,
+    monthKey, shiftMonth, monthLabel, typeOf, daysInMonth, firstDueMonth, applyRecurring, nextDue, catColor, assignColors, splitFuelCategories, moveItem, categoriesOfType, categoriesByUsage, searchTransactions,
     suggestCategory, parseCsv, parseRevolut, shiftDay, monthSummary, validateCategoryName, validateBackup, toCsv, sortedDesc,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;

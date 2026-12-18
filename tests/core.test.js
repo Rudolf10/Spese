@@ -187,3 +187,36 @@ test('parseRevolut: Italian headers, semicolons, decimal comma; bad header', () 
   assert.equal(r.rows[0].cents, 123450); assert.equal(r.rows[0].include, true);
   assert.equal(C.parseRevolut('a,b\n1,2\n', st).ok, false);
 });
+
+test('category colours are stable when reordering; moveItem', () => {
+  const cats = C.DEFAULT_CATEGORIES.map((c) => ({ ...c }));
+  C.assignColors(cats);
+  const spesa = C.catColor(cats, 'Spesa');
+  assert.equal(spesa, '#d64545');
+  const moved = C.moveItem(cats, 0, 3);
+  assert.equal(moved[3].name, 'Spesa'); assert.equal(cats[0].name, 'Spesa', 'input not mutated');
+  assert.equal(C.catColor(moved, 'Spesa'), spesa, 'colour follows the category');
+  assert.deepEqual(C.moveItem([1, 2, 3], 2, 0), [3, 1, 2]);
+  assert.deepEqual(C.moveItem([1, 2, 3], 5, 0), [1, 2, 3]);
+  cats.push({ name: 'Nuova', type: 'Uscita' }); C.assignColors(cats);
+  assert.equal(cats.filter((c) => c.color === cats[cats.length - 1].color).length, 1, 'new category gets an unused colour');
+  const v = C.validateBackup({ app: 'spese', version: 1, transactions: [], recurring: [],
+    categories: [{ name: 'A', type: 'Uscita', color: '#123abc' }, { name: 'B', type: 'Entrata', color: 'red;x' }] });
+  assert.equal(v.ok, true); assert.equal(v.state.categories[0].color, '#123abc'); assert.equal(v.state.categories[1].color, undefined);
+});
+
+test('splitFuelCategories', () => {
+  const st = { categories: C.DEFAULT_CATEGORIES.map((c) => ({ ...c })),
+    transactions: [{ id: '1', ts: '2026-12-01T10:00', cat: 'Benzina', note: '', cents: 5000 }],
+    recurring: [{ id: 'r', cat: 'Benzina', cents: 100, day: 1, from: '2026-01', note: '', paused: false, until: '' }] };
+  const i = st.categories.findIndex((c) => c.name === 'Benzina');
+  const r = C.splitFuelCategories(st, 20);
+  assert.deepEqual(r, { changed: true, full: false });
+  assert.equal(st.categories[i].name, 'Benzina out'); assert.equal(st.categories[i].type, 'Uscita');
+  assert.deepEqual(st.categories[i + 1], { name: 'Benzina in', type: 'Entrata' });
+  assert.equal(st.transactions[0].cat, 'Benzina out'); assert.equal(st.recurring[0].cat, 'Benzina out');
+  assert.equal(C.splitFuelCategories(st, 20).changed, false, 'idempotent');
+  const full = { categories: Array.from({ length: 20 }, (_, k) => ({ name: 'C' + k, type: 'Uscita' })), transactions: [], recurring: [] };
+  assert.equal(C.splitFuelCategories(full, 20).full, true);
+  assert.equal(full.categories.length, 20);
+});

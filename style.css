@@ -330,3 +330,19 @@ h3 { font-size:15px; }
 .primary { min-height:60px; font-size:18px; }
 .link { font-size:17px; }
 .empty { font-size:17px; }
+
+/* category reordering */
+#cat-list li { gap:10px; }
+#cat-list .grip { flex:none; display:flex; align-items:center; justify-content:center; width:36px; min-height:52px; margin-left:-8px;
+  touch-action:none; cursor:grab; color:var(--mute); }
+#cat-list .grip svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
+#cat-list .cname { flex:1; display:flex; align-items:center; }
+#cat-list .dot { width:10px; height:10px; border-radius:50%; margin-right:10px; flex:none; }
+#cat-list li.dragging { position:relative; z-index:2; background:var(--card); border-radius:14px; margin:0 -12px; padding:0 12px;
+  box-shadow:0 10px 28px rgba(0,0,0,.18); transform:scale(1.02); }
+
+/* trend chart: tappable months */
+.chart .col { border-radius:14px; padding:6px 0 4px; cursor:pointer; transition:opacity .15s, background .15s; }
+.chart .col.cur { background:var(--soft); }
+.chart .col:active { transform:scale(.97); }
+.chint { margin:8px 0 0; text-align:center; font-size:13px; color:var(--mute); }

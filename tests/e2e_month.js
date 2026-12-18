@@ -1,0 +1,51 @@
+// Browser test: tapping a month in the trend chart selects it (balance and list update)
+// and the 6-month window does not move. Usage: node tests/e2e_month.js http://localhost:PORT/ OUT_DIR
+const { chromium } = require('playwright');
+const assert = require('assert/strict');
+
+const pad = (n) => String(n).padStart(2, '0');
+function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+
+(async () => {
+  const [base, out] = process.argv.slice(2);
+  const browser = await chromium.launch();
+  const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  p.on('pageerror', (e) => errors.push(e.message));
+
+  const now = new Date();
+  const cur = monthKey(now);
+  const prev2 = monthKey(new Date(now.getFullYear(), now.getMonth() - 2, 1));
+  await p.goto(base);
+  await p.evaluate(([cur, prev2]) => {
+    localStorage.setItem('spese.v1', JSON.stringify({
+      categories: [{ name: 'Spesa', type: 'Uscita' }, { name: 'Stipendio', type: 'Entrata' }],
+      transactions: [
+        { id: 'a', ts: cur + '-01T10:00', cat: 'Spesa', note: 'Questo mese', cents: 1000 },
+        { id: 'b', ts: prev2 + '-05T10:00', cat: 'Spesa', note: 'Due mesi fa', cents: 4250 },
+      ],
+      recurring: [],
+    }));
+  }, [cur, prev2]);
+  await p.reload(); await p.waitForTimeout(400);
+  await p.click('.tabs [data-view=month]'); await p.click('#chart-mode [data-mode=trend]');
+
+  const keys = () => p.$$eval('#m-chart [data-k]', (els) => els.map((e) => e.dataset.k));
+  const k0 = await keys();
+  assert.equal(k0[5], cur);
+  assert.match(await p.textContent('#m-balance'), /10,00/);
+
+  await p.click(`#m-chart [data-k="${prev2}"]`); await p.waitForTimeout(200);
+  assert.deepEqual(await keys(), k0, 'window did not move');
+  assert.match(await p.textContent('#m-balance'), /42,50/, 'balance of the tapped month');
+  assert.match(await p.textContent('#list'), /Due mesi fa/, 'list of the tapped month');
+  assert.equal(await p.getAttribute(`#m-chart [data-k="${prev2}"]`, 'class'), 'col cur');
+  await p.screenshot({ path: out + '/trend-select.png' });
+
+  // arrows still work and the window slides only when needed
+  await p.click('.arrows [data-m="1"]'); await p.waitForTimeout(150);
+  assert.deepEqual(await keys(), k0);
+  console.log('errors', errors); assert.deepEqual(errors, []);
+  console.log('E2E month OK');
+  await browser.close();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -1,5 +1,5 @@
 // Offline cache for the app shell. Bump VERSION when the file list changes.
-const VERSION = 'spese-v16';
+const VERSION = 'spese-v18';
 const FILES = ['./', 'index.html', 'style.css', 'core.js', 'xlsx-export.js', 'template.js', 'app.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

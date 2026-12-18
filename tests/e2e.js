@@ -26,7 +26,7 @@ const assert = require('assert');
   await page.fill('#amount', '');
 
   await add('12,50', 'Spesa', 'Pane e latte');
-  await add('45', 'Benzina', '', '2026-12-10T08:15');
+  await add('45', 'Benzina out', '', '2026-12-10T08:15');
   await add('3400', 'Stipendio', 'Dicembre', '2026-12-01T09:00', 'Entrata');
   await add('80,00', 'Svago', 'Cena', '2026-11-20T21:00');
   await page.screenshot({ path: out + '/1-aggiungi.png' });
@@ -41,11 +41,11 @@ const assert = require('assert');
   const totals = await page.textContent('#m-io');
   await page.screenshot({ path: out + '/2-mese.png', fullPage: true });
   // edit: change the 45 Benzina to 50
-  await page.click('#list li:has-text("Benzina")');
+  await page.click('#list li:has-text("Benzina out")');
   assert.equal(await page.inputValue('#amount'), '45,00');
   await page.fill('#amount', '50');
   await page.click('#save');
-  const benz = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.find((t) => t.cat === 'Benzina').cents);
+  const benz = await page.evaluate(() => JSON.parse(localStorage.getItem('spese.v1')).transactions.find((t) => t.cat === 'Benzina out').cents);
   assert.equal(benz, 5000);
 
   await page.click('.tabs [data-view="month"]');
