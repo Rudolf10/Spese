@@ -36,13 +36,15 @@
   const saveMeta = () => localStorage.setItem(META_KEY, JSON.stringify(meta));
 
   let state = load();
+  const hadAllColors = state.categories.every((c) => c.color);
+  C.assignColors(state.categories); // before any insertion, so existing categories keep their colours
   if (!meta.fuelSplit) {
     const r = C.splitFuelCategories(state, C.MAX_CATEGORIES);
-    if (r.changed) persist();
     if (r.full) setTimeout(() => alert('Benzina in / Benzina out: non c\'è posto (max ' + C.MAX_CATEGORIES + ' categorie). Eliminane una e aggiungile da Altro.'), 500);
+    if (r.changed) { C.assignColors(state.categories); persist(); }
     meta.fuelSplit = true; saveMeta();
   }
-  C.assignColors(state.categories);
+  if (!hadAllColors) persist(); // store the colours once, so they survive any reordering
   // Ask the browser not to evict our storage (best effort; iOS home-screen apps are already exempt from the 7-day purge).
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
