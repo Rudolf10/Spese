@@ -23,6 +23,7 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
       transactions: [
         { id: 'a', ts: cur + '-01T10:00', cat: 'Spesa', note: 'Questo mese', cents: 1000 },
         { id: 'b', ts: prev2 + '-05T10:00', cat: 'Spesa', note: 'Due mesi fa', cents: 4250 },
+        { id: 'c', ts: (+cur.slice(0, 4) - 1) + '-03-10T10:00', cat: 'Spesa', note: 'Anno scorso', cents: 700 },
       ],
       recurring: [],
     }));
@@ -32,7 +33,8 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
 
   const keys = () => p.$$eval('#m-chart [data-k]', (els) => els.map((e) => e.dataset.k));
   const k0 = await keys();
-  assert.equal(k0[5], cur);
+  assert.equal(k0[k0.length - 1], cur);
+  assert.ok(k0.length >= 12, 'at least 12 months');
   assert.match(await p.textContent('#m-balance'), /10,00/);
 
   await p.click(`#m-chart [data-k="${prev2}"]`); await p.waitForTimeout(200);
@@ -45,7 +47,20 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
   assert.ok(title.includes(want), `title ${title} shows ${want}`);
   await p.screenshot({ path: out + '/trend-select.png' });
 
-  // arrows still work and the window slides only when needed
+  // the strip scrolls sideways and keeps its position when a month is tapped
+  const strip = '#m-chart .chart.scroll';
+  assert.ok(await p.$eval(strip, (s) => s.scrollWidth > s.clientWidth), 'strip is scrollable');
+  await p.$eval(strip, (s) => { s.scrollLeft = 0; });
+  const firstK = k0[0];
+  await p.click(`#m-chart [data-k="${firstK}"]`); await p.waitForTimeout(150);
+  assert.equal(await p.$eval(strip, (s) => s.scrollLeft), 0, 'scroll kept after tapping');
+  assert.equal(await p.getAttribute(`#m-chart [data-k="${firstK}"]`, 'class').then((c) => c.includes('cur')), true);
+  // year menu: pick the previous year -> same month of that year, title updated
+  const prevYear = String(+cur.slice(0, 4) - 1);
+  await p.selectOption('#trend-year', prevYear); await p.waitForTimeout(150);
+  assert.ok((await p.textContent('.mlabel')).includes(prevYear), 'title shows the chosen year');
+  assert.equal(await p.$eval('#trend-year', (s) => s.value), prevYear);
+  // arrows still work
   await p.click('.arrows [data-m="1"]'); await p.waitForTimeout(150);
   assert.deepEqual(await keys(), k0);
   // switching back to Aggiungi: the pinned Salva button must not jump during the fade-in

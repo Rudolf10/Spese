@@ -101,7 +101,7 @@ Eliminare una ricorrente non cancella i movimenti già registrati; un movimento 
 
 ## Altre funzioni
 
-- **Swipe**: a sinistra su un movimento per eliminarlo (con *Annulla*).
+- **Swipe**: a sinistra su un movimento per eliminarlo (con *Annulla*); nel grafico Andamento scorri tra tutti i mesi, tocca un mese per selezionarlo o scegli l'anno dal menu.
 - **Ordine categorie**: in Altro → Categorie tocca *Ordina*, poi trascina la maniglia ≡ o usa le frecce ▲▼; la tendina del primo foglio e il foglio Excel seguono quest'ordine. Ogni categoria mantiene il suo colore.
 - **Ricerca** (scheda Mese): testo libero su nota, categoria o importo (es. `12,50`) e filtro per categoria, in tutti i mesi.
 - **Categorie**: nel menu sono ordinate per uso negli ultimi 90 giorni, con un colore (lo stesso del grafico); in fondo al menu si crea una nuova categoria.

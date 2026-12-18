@@ -322,28 +322,55 @@
     $$('#m-chart .d i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
   }
   // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
-  let trendEnd = null;
+  // Trend: every month from the first movement (at least 12 months back) to today, in a strip
+  // you swipe sideways. Tapping a bar selects that month; the year menu jumps to a year.
+  function trendRange() {
+    const now = C.monthKey(C.toLocalTs(new Date()));
+    let first = C.shiftMonth(now, -11);
+    for (const t of state.transactions) { const k = C.monthKey(t.ts); if (k < first) first = k; }
+    if (viewMonth < first) first = viewMonth;
+    const last = viewMonth > now ? viewMonth : now;
+    const ks = [];
+    for (let k = first; k <= last; k = C.shiftMonth(k, 1)) ks.push(k);
+    return ks;
+  }
   function renderTrendChart() {
-    // The 6-month window stays put while you tap its bars; it only slides when the
-    // selected month (changed with the arrows) falls outside it.
-    if (!trendEnd) trendEnd = C.monthKey(C.toLocalTs(new Date()));
-    if (viewMonth > trendEnd) trendEnd = viewMonth;
-    if (viewMonth < C.shiftMonth(trendEnd, -5)) trendEnd = C.shiftMonth(viewMonth, 5);
-    const ks = [5, 4, 3, 2, 1, 0].map((i) => C.shiftMonth(trendEnd, -i));
+    const old = $('#m-chart .chart.scroll');
+    const keepLeft = old ? old.scrollLeft : null;
+    const ks = trendRange();
     const ms = ks.map((k) => C.monthSummary(state, k));
     const max = Math.max(1, ...ms.map((m) => Math.max(m.income, m.expense)));
     const h = (v) => (v / max * 100).toFixed(1);
-    $('#m-chart').innerHTML = '<div class="chart">' + ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}" data-k="${k}"
+    const years = [...new Set(ks.map((k) => k.slice(0, 4)))].reverse();
+    const yr = viewMonth.slice(0, 4);
+    $('#m-chart').innerHTML =
+      `<div class="trendtop"><label class="yearsel"><span class="sr">Anno</span><select id="trend-year">${years.map((y) => `<option${y === yr ? ' selected' : ''}>${y}</option>`).join('')}</select></label></div>` +
+      '<div class="chart scroll">' + ks.map((k, i) => `<button type="button" class="col${k === viewMonth ? ' cur' : ''}${k.endsWith('-01') ? ' jan' : ''}" data-k="${k}"
       aria-label="${C.monthLabel(k)}: entrate ${C.formatEuro(ms[i].income)}, uscite ${C.formatEuro(ms[i].expense)}">
       <span class="bars"><i class="in" data-h="${h(ms[i].income)}"></i><i class="out" data-h="${h(ms[i].expense)}"></i></span>
-      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span></button>`).join('') + '</div>' +
-      '<p class="chint">Tocca un mese per vederne saldo e movimenti</p>';
+      <span class="lbl">${C.monthLabel(k).slice(0, 3)}</span><span class="yr">${k.endsWith('-01') || i === 0 ? k.slice(0, 4) : ''}</span></button>`).join('') + '</div>' +
+      '<p class="chint">Scorri per vedere gli altri mesi, tocca un mese per selezionarlo</p>';
     $$('#m-chart i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
+    const strip = $('#m-chart .chart.scroll'), cur = strip.querySelector('.cur');
+    if (keepLeft !== null) strip.scrollLeft = keepLeft;
+    else strip.scrollLeft = strip.scrollWidth; // first view: latest months
+    if (cur) {
+      const l = cur.offsetLeft, r = l + cur.offsetWidth;
+      if (l < strip.scrollLeft || r > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = l - (strip.clientWidth - cur.offsetWidth) / 2;
+    }
   }
   $('#m-chart').addEventListener('click', (e) => {
     const b = e.target.closest('[data-k]'); if (!b) return;
     if (b.dataset.k === viewMonth) return;
     viewMonth = b.dataset.k; renderMonth();
+  });
+  $('#m-chart').addEventListener('change', (e) => {
+    if (e.target.id !== 'trend-year') return;
+    const y = e.target.value, now = C.monthKey(C.toLocalTs(new Date()));
+    // same month in the chosen year, but never past the current month
+    let k = y + viewMonth.slice(4);
+    if (k > now) k = now.slice(0, 4) === y ? now : y + '-12';
+    viewMonth = k; renderMonth();
   });
 
   function renderMonth() {

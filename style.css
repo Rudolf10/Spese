@@ -370,3 +370,15 @@ html.lock main { padding-bottom:calc(env(safe-area-inset-bottom) + 118px); }
 /* no transform on the add view: a transformed ancestor would re-anchor the fixed Salva button during the fade */
 #view-add.active { animation-name:fadeonly; }
 @keyframes fadeonly { from { opacity:0; } to { opacity:1; } }
+
+/* trend: horizontally scrollable months + year menu */
+.trendtop { display:flex; justify-content:flex-end; margin:-6px 0 6px; }
+.yearsel select { font-weight:600; color:var(--ink); font-size:16px; min-height:36px; padding:0 22px 0 12px; border-radius:999px; background-color:var(--soft); background-position:right 8px center; }
+.sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+.chart.scroll { overflow-x:auto; overflow-y:hidden; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch; scrollbar-width:none;
+  overscroll-behavior-x:contain; touch-action:pan-x pan-y; padding-bottom:2px; height:168px; }
+.chart.scroll::-webkit-scrollbar { display:none; }
+.chart.scroll .col { flex:0 0 52px; scroll-snap-align:center; }
+.chart .yr { font-size:11px; color:var(--mute); text-align:center; min-height:14px; font-weight:600; }
+.chart .col.jan { box-shadow:inset 1px 0 0 var(--line); border-radius:0 14px 14px 0; }
+.chart .col.jan.cur { border-radius:14px; box-shadow:none; }
