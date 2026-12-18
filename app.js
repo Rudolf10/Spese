@@ -322,14 +322,15 @@
     $$('#m-chart .d i').forEach((el) => { el.style.height = el.dataset.h + '%'; });
   }
   // Six months ending with the shown month: green = income, red = expenses. Tap a column to open that month.
-  // Trend: every month from the first movement (at least 12 months back) to today, in a strip
+  // Trend: every month from the first movement (at least 12 months back) to the end of next year, in a strip
   // you swipe sideways. Tapping a bar selects that month; the year menu jumps to a year.
   function trendRange() {
     const now = C.monthKey(C.toLocalTs(new Date()));
     let first = C.shiftMonth(now, -11);
     for (const t of state.transactions) { const k = C.monthKey(t.ts); if (k < first) first = k; }
     if (viewMonth < first) first = viewMonth;
-    const last = viewMonth > now ? viewMonth : now;
+    // continue into the following year, so a swipe past December reaches the next January
+    const last = Math.max(+now.slice(0, 4) + 1, +viewMonth.slice(0, 4)) + '-12';
     const ks = [];
     for (let k = first; k <= last; k = C.shiftMonth(k, 1)) ks.push(k);
     return ks;
@@ -366,11 +367,8 @@
   });
   $('#m-chart').addEventListener('change', (e) => {
     if (e.target.id !== 'trend-year') return;
-    const y = e.target.value, now = C.monthKey(C.toLocalTs(new Date()));
-    // same month in the chosen year, but never past the current month
-    let k = y + viewMonth.slice(4);
-    if (k > now) k = now.slice(0, 4) === y ? now : y + '-12';
-    viewMonth = k; renderMonth();
+    viewMonth = e.target.value + viewMonth.slice(4); // same month in the chosen year
+    renderMonth();
   });
 
   function renderMonth() {

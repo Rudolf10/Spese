@@ -33,7 +33,8 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
 
   const keys = () => p.$$eval('#m-chart [data-k]', (els) => els.map((e) => e.dataset.k));
   const k0 = await keys();
-  assert.equal(k0[k0.length - 1], cur);
+  assert.equal(k0[k0.length - 1], (+cur.slice(0, 4) + 1) + '-12', 'strip runs to December of next year');
+  assert.ok(k0.includes(cur));
   assert.ok(k0.length >= 12, 'at least 12 months');
   assert.match(await p.textContent('#m-balance'), /10,00/);
 
@@ -60,6 +61,11 @@ function monthKey(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
   await p.selectOption('#trend-year', prevYear); await p.waitForTimeout(150);
   assert.ok((await p.textContent('.mlabel')).includes(prevYear), 'title shows the chosen year');
   assert.equal(await p.$eval('#trend-year', (s) => s.value), prevYear);
+  // next year is reachable from the menu too
+  const nextYear = String(+cur.slice(0, 4) + 1);
+  await p.selectOption('#trend-year', nextYear); await p.waitForTimeout(150);
+  assert.ok((await p.textContent('.mlabel')).includes(nextYear));
+  await p.selectOption('#trend-year', prevYear); await p.waitForTimeout(150);
   // arrows still work
   await p.click('.arrows [data-m="1"]'); await p.waitForTimeout(150);
   assert.deepEqual(await keys(), k0);
